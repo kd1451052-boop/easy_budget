@@ -453,8 +453,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 backgroundColor: tx.iconColor.withValues(alpha: 0.1),
                 child: Icon(tx.icon, color: tx.iconColor, size: 20),
               ),
-              title: Text(
-                getLocalizedCategory(context, tx.category),
+              title: AutoLocalizedCategoryText(
+                tx.category,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               subtitle: Column(

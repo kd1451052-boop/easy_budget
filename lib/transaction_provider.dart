@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'history.dart';
 import 'transaction_repository.dart';
+import 'settings_provider.dart';
+import 'auto_translator.dart';
 
 class TransactionProvider extends ChangeNotifier {
   final TransactionRepository _repository = TransactionRepository();
@@ -46,6 +48,7 @@ class TransactionProvider extends ChangeNotifier {
         _transactions = data..sort((a, b) => b.dateTime.compareTo(a.dateTime));
         _hasLoadedTransactions = true;
         _checkAndCompleteReachedGoals();
+        translateAllRecordedData();
         notifyListeners();
       },
       onError: (Object e) => debugPrint('Transactions stream error: $e'),
@@ -54,6 +57,7 @@ class TransactionProvider extends ChangeNotifier {
     _budgetsSub = _repository.getBudgetsStream().listen(
       (data) {
         _budgets = data;
+        translateAllRecordedData();
         notifyListeners();
       },
       onError: (Object e) => debugPrint('Budgets stream error: $e'),
@@ -69,6 +73,7 @@ class TransactionProvider extends ChangeNotifier {
         }
         _hasLoadedSavings = true;
         _checkAndCompleteReachedGoals();
+        translateAllRecordedData();
         notifyListeners();
       },
       onError: (Object e) => debugPrint('Savings goals stream error: $e'),
@@ -130,6 +135,30 @@ class TransactionProvider extends ChangeNotifier {
     _budgetsSub?.cancel();
     _savingsSub?.cancel();
     super.dispose();
+  }
+
+  /// Translates all recorded transaction descriptions, custom categories, budget names,
+  /// and saving goal titles into the app's current language (or into English if the
+  /// recorded data is in Japanese and the app language is Myanmar).
+  void translateAllRecordedData([String? overrideLangCode]) {
+    final String langCode;
+    if (overrideLangCode != null && overrideLangCode.isNotEmpty) {
+      langCode = overrideLangCode;
+    } else {
+      final selected =
+          SettingsProvider.prefs.getString('selectedLanguage') ?? 'English';
+      langCode = selected == 'Japanese'
+          ? 'ja'
+          : (selected == 'Myanmar' || selected == 'Burmese' ? 'my' : 'en');
+    }
+
+    final texts = <String>[
+      for (final t in _transactions) ...[t.description, t.category],
+      for (final b in _budgets) ...[b.name, b.note],
+      for (final s in _savingsGoals) ...[s.name, s.note],
+    ];
+    if (texts.isEmpty) return;
+    unawaited(AutoTranslator.translateAllRecordedTexts(texts, langCode));
   }
 
   /// Getter for all transactions sorted by date
@@ -288,13 +317,23 @@ class TransactionProvider extends ChangeNotifier {
   }
 
   /// Calculates the amount saved towards a specific savings goal.
-  /// For AI Product Saving Goals, saved progress adjusts dynamically with the main balance
-  /// (plus any direct deposits to the goal's category).
+  /// Starts from the user's configured [goal.initialSavedBalance] (defaulting to 0 if not set)
+  /// plus any net income/expense flow or Saving category deposits recorded after the goal was created.
   double getSavedAmountForGoal(SavingsGoal goal) {
     final now = DateTime.now();
+    final double initialSaved =
+        (goal.initialSavedBalance != null &&
+                goal.initialSavedBalance!.isFinite &&
+                goal.initialSavedBalance! >= 0)
+            ? goal.initialSavedBalance!
+            : 0.0;
+
     final categorySaved = _transactions
         .where((t) {
           if (t.type != TransactionType.expense || t.category != goal.category) {
+            return false;
+          }
+          if (t.dateTime.isBefore(goal.createdAt)) {
             return false;
           }
 
@@ -321,13 +360,25 @@ class TransactionProvider extends ChangeNotifier {
               return t.dateTime.year == now.year;
             }
           }
-          return false;
+          return true;
         })
         .fold(0.0, (sum, item) => sum + item.amount);
 
+    double netFlowSinceCreated = 0.0;
+    if (goal.isAiProductGoal) {
+      for (final t in _transactions) {
+        if (t.dateTime.isBefore(goal.createdAt)) continue;
+        if (t.type == TransactionType.income) {
+          netFlowSinceCreated += t.amount;
+        } else if (t.category != goal.category) {
+          netFlowSinceCreated -= t.amount;
+        }
+      }
+    }
+
     final double computedSaved = goal.isAiProductGoal
-        ? (totalBalance + categorySaved)
-        : categorySaved;
+        ? (initialSaved + netFlowSinceCreated + categorySaved)
+        : (initialSaved + categorySaved);
     if (goal.isCompleted && computedSaved < goal.amount) {
       return goal.amount;
     }

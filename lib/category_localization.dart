@@ -61,3 +61,35 @@ String getLocalizedCategory(BuildContext context, String category) {
       return AutoTranslator.localizeSync(context, category);
   }
 }
+
+/// Widget that renders a localized category name and automatically rebuilds
+/// when an async AI translation for a custom category completes.
+class AutoLocalizedCategoryText extends StatelessWidget {
+  final String category;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  const AutoLocalizedCategoryText(
+    this.category, {
+    super.key,
+    this.style,
+    this.maxLines,
+    this.overflow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: AutoTranslator.translationVersion,
+      builder: (context, _, _) {
+        return Text(
+          getLocalizedCategory(context, category),
+          style: style,
+          maxLines: maxLines,
+          overflow: overflow,
+        );
+      },
+    );
+  }
+}

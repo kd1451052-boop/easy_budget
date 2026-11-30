@@ -7,30 +7,28 @@ import 'update_ffi_stub.dart'
 
 /// Tracks the current Shorebird OTA patch number and its "What's New" release notes.
 /// Whenever you push a new Shorebird patch, increment [kCurrentPatchNumber]
-/// and update [kWhatsNewItemsEn] / [kWhatsNewItemsJa] so users see a popup explaining what changed.
+/// and replace [kWhatsNewItemsEn] / [kWhatsNewItemsJa] / [kWhatsNewItemsMy] ONLY with
+/// the latest patch's new features and changes (remove older patch items so the dialog stays concise).
 class UpdateNotifier {
-  static const int kCurrentPatchNumber = 4;
-  static const String kUpdateVersionLabel = 'v1.0.1 • Update #4';
+  static const int kCurrentPatchNumber = 5;
+  static const String kUpdateVersionLabel = 'v1.0.1 • Update #5';
 
   static const List<String> kWhatsNewItemsEn = [
-    'Improved AI Auto-Translation reliability for receipt scan results, notes, and saving goals.',
-    'Improved responsive text wrapping on Home, Budget, and History cards for Burmese, Japanese, and English.',
-    'Added full Burmese (မြန်မာဘာသာ) language and Myanmar Kyat (MMK / Ks) currency support across all screens.',
-    'Cleaned up Profile header in Settings and improved calendar income/expense color indicators.',
+    'Added "Today" balance filter and renamed periods to This Year, This Month, This Week, and Today.',
+    'Swipe left or right on the period button at the top of the Home page to check previous or upcoming years, months, weeks, or days.',
+    'Improved Saving Goals layout spacing and cleaned up the Settings profile header.',
   ];
 
   static const List<String> kWhatsNewItemsJa = [
-    'レシートのスキャン結果・メモ・貯金目標のAI自動翻訳の安定性を向上しました。',
-    'ホーム・予算・履歴カードのテキスト折り返し表示を改善し、文字切れを防止しました。',
-    'すべての画面でビルマ語（မြန်မာဘာသာ）とミャンマーチャット（MMK / Ks）通貨に対応しました。',
-    '設定画面のプロフィール表示を整理し、カレンダーの収入（緑）・支出（赤）ドット表示を改善しました。',
+    'ホーム画面の期間フィルターに「今日」を追加し、「今年」「今月」「今週」「今日」に名称を変更しました。',
+    '期間ボタンを左右にスワイプすることで、前後の年・月・週・日の残高やグラフを簡単に確認できるようになりました。',
+    '貯金目標カードのレイアウト間隔を改善し、設定画面のプロフィールヘッダーをすっきり整理しました。',
   ];
 
   static const List<String> kWhatsNewItemsMy = [
-    'ဘောင်ချာ စကန်ဖတ်ထားသော ရလဒ်များ၊ မှတ်စုများနှင့် စုငွေရည်မှန်းချက်များအတွက် AI အလိုအလျောက် ဘာသာပြန်စနစ်ကို ပိုမိုတည်ငြိမ်အောင် မြှင့်တင်ထားပါသည်။',
-    'ပင်မစာမျက်နှာ၊ ဘတ်ဂျက်နှင့် မှတ်တမ်းကတ်များတွင် စာသားများ အပြည့်အဝ ပေါ်လွင်စေရန် ပြင်ဆင်ထားပါသည်။',
-    'မျက်နှာပြင်အားလုံးတွင် မြန်မာဘာသာနှင့် မြန်မာကျပ်ငွေ (MMK / Ks) အပြည့်အဝ အသုံးပြုနိုင်ပါပြီ။',
-    'ဆက်တင်စာမျက်နှာရှိ ပရိုဖိုင်ဒီဇိုင်းနှင့် ပြက္ခဒိန် အစိမ်း/အနီ အမှတ်အသားများကို ပိုမိုရှင်းလင်းအောင် ပြုလုပ်ထားပါသည်။',
+    'ပင်မစာမျက်နှာတွင် "ယနေ့" (Today) လက်ကျန်ငွေ စစ်ဆေးနိုင်သည့် လုပ်ဆောင်ချက်အသစ် ထည့်သွင်းပြီး "ယခုနှစ်"၊ "ယခုလ"၊ "ယခုအပတ်"၊ "ယနေ့" ဟု ပြောင်းလဲထားပါသည်။',
+    'ပင်မစာမျက်နှာ အပေါ်ဆုံးရှိ ကာလရွေးချယ်သည့် ခလုတ်ကို ဘယ်/ညာ ပွတ်ဆွဲ (Swipe) ၍ ယခင် သို့မဟုတ် လာမည့် နှစ်၊ လ၊ အပတ် နှင့် ရက်များ၏ စာရင်းကို အလွယ်တကူ ကြည့်ရှုနိုင်ပါပြီ။',
+    'စုငွေရည်မှန်းချက် ကတ်ဒီဇိုင်းနှင့် ဆက်တင်စာမျက်နှာရှိ ပရိုဖိုင်ခေါင်းစဉ်ကို ပိုမိုသပ်ရပ်အောင် ပြင်ဆင်ထားပါသည်။',
   ];
 
   static const String _prefKeyLastSeenPatch = 'last_seen_patch_number';

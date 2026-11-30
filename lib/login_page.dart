@@ -461,7 +461,7 @@ class _LoginPageState extends State<LoginPage> {
                                   )
                                   .timeout(const Duration(seconds: 15));
 
-                              if (mounted) {
+                              if (context.mounted) {
                                 final settings = Provider.of<SettingsProvider>(context, listen: false);
                                 settings.setGuestUser(true);
                                 if (Navigator.of(context).canPop()) {

@@ -1,78 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http; // ignore: depend_on_referenced_packages
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
 import 'settings_provider.dart';
-
-class _AppCheckRetryClient extends http.BaseClient {
-  final http.Client _inner = http.Client();
-  final String? overrideAppCheckToken;
-
-  _AppCheckRetryClient({this.overrideAppCheckToken});
-
-  http.Request _cloneRequest(http.BaseRequest original, List<int> bodyBytes) {
-    final copy = http.Request(original.method, original.url)
-      ..followRedirects = original.followRedirects
-      ..maxRedirects = original.maxRedirects
-      ..persistentConnection = original.persistentConnection
-      ..headers.addAll(original.headers)
-      ..bodyBytes = bodyBytes;
-    return copy;
-  }
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final bodyBytes = await request.finalize().toBytes();
-
-    if (overrideAppCheckToken != null && overrideAppCheckToken!.isNotEmpty) {
-      request.headers['X-Firebase-AppCheck'] = overrideAppCheckToken!;
-    }
-
-    var reqToSend = _cloneRequest(request, bodyBytes);
-    var streamed = await _inner.send(reqToSend);
-    var bytes = await streamed.stream.toBytes();
-
-    if (streamed.statusCode == 401) {
-      for (final fetchToken in <Future<String?> Function()>[
-        () => FirebaseAppCheck.instance.getToken(true),
-        () => FirebaseAppCheck.instance.getLimitedUseToken(),
-      ]) {
-        try {
-          final fallbackToken = await fetchToken();
-          if (fallbackToken != null && fallbackToken.isNotEmpty) {
-            final retryReq = _cloneRequest(request, bodyBytes);
-            retryReq.headers['X-Firebase-AppCheck'] = fallbackToken;
-            streamed = await _inner.send(retryReq);
-            bytes = await streamed.stream.toBytes();
-            if (streamed.statusCode != 401) break;
-          }
-        } catch (e) {
-          debugPrint('AppCheck fallback token fetch failed: $e');
-        }
-      }
-    }
-
-    if (streamed.statusCode != 200) {
-      debugPrint(
-        'AutoTranslator HTTP (${streamed.statusCode}): ${utf8.decode(bytes, allowMalformed: true)}',
-      );
-    }
-    return http.StreamedResponse(
-      Stream.value(bytes),
-      streamed.statusCode,
-      contentLength: bytes.length,
-      request: streamed.request,
-      headers: streamed.headers,
-      isRedirect: streamed.isRedirect,
-      persistentConnection: streamed.persistentConnection,
-      reasonPhrase: streamed.reasonPhrase,
-    );
-  }
-}
+import 'services/app_check_http_client.dart';
 
 /// Helper to return [ja] when the active locale is Japanese, [my] when Burmese/Myanmar, or [en] otherwise.
 /// If [my] is not explicitly provided while in Burmese mode, it automatically translates [en] via [AutoTranslator].
@@ -119,10 +52,23 @@ String getLocalizedLanguageName(BuildContext context, String langKey) {
 class AutoTranslator {
   static final Map<String, String> _memoryCache = {};
   static final Map<String, Future<String>> _inFlight = {};
+  static final ValueNotifier<int> translationVersion = ValueNotifier<int>(0);
+  static bool _isBulkTranslating = false;
 
   static final RegExp _japaneseRegex = RegExp(r'[\u3040-\u30FF\u4E00-\u9FFF]');
   static final RegExp _myanmarRegex = RegExp(r'[\u1000-\u109F\uAA60-\uAA7F]');
-  static final RegExp _latinWordRegex = RegExp(r'[A-Za-z]{3,}');
+  static final RegExp _latinWordRegex = RegExp(r'[A-Za-z]{2,}');
+
+  /// Resolves the effective target language code for translating [rawText] when the app
+  /// language is [appLangCode].
+  /// Rule: If the recorded data is in Japanese and the app's current language is Myanmar ('my'),
+  /// do NOT translate to Myanmar — translate to English ('en') instead.
+  static String resolveTargetLangCode(String rawText, String appLangCode) {
+    if (appLangCode == 'my' && _japaneseRegex.hasMatch(rawText)) {
+      return 'en';
+    }
+    return appLangCode;
+  }
 
   static const Set<String> _noNoteVariants = {
     'no note',
@@ -141,9 +87,10 @@ class AutoTranslator {
       return l10n.noNote;
     }
 
-    final langCode = Localizations.localeOf(context).languageCode;
-    final isJa = langCode == 'ja';
-    final isMy = langCode == 'my';
+    final appLangCode = Localizations.localeOf(context).languageCode;
+    final targetLangCode = resolveTargetLangCode(trimmed, appLangCode);
+    final isJa = targetLangCode == 'ja';
+    final isMy = targetLangCode == 'my';
 
     // Known store names
     if (isJa) {
@@ -158,13 +105,13 @@ class AutoTranslator {
         return 'メルカリ';
       }
     } else if (isMy) {
-      if (trimmed == 'Rakuten Ichiba' || trimmed == '楽天市場') {
+      if (trimmed == 'Rakuten Ichiba') {
         return 'ရကုတန် (Rakuten Ichiba)';
       }
-      if (trimmed == 'Yahoo! Shopping' || trimmed == 'Yahoo!ショッピング') {
+      if (trimmed == 'Yahoo! Shopping') {
         return 'ယာဟူး ရှော့ပင်း (Yahoo! Shopping)';
       }
-      if (trimmed == 'Mercari' || trimmed == 'メルカリ') {
+      if (trimmed == 'Mercari') {
         return 'မာကာရီ (Mercari)';
       }
       if (trimmed == 'Amazon') {
@@ -186,7 +133,7 @@ class AutoTranslator {
       }
     }
 
-    final cacheKey = 'autotr_${langCode}_$trimmed';
+    final cacheKey = 'autotr_${targetLangCode}_$trimmed';
     final mem = _memoryCache[cacheKey];
     if (mem != null && mem.isNotEmpty) return mem;
 
@@ -256,19 +203,20 @@ class AutoTranslator {
     if (trimmed.isEmpty || _noNoteVariants.contains(trimmed.toLowerCase())) {
       return false;
     }
-    final cacheKey = 'autotr_${langCode}_$trimmed';
+    final targetLangCode = resolveTargetLangCode(trimmed, langCode);
+    final cacheKey = 'autotr_${targetLangCode}_$trimmed';
     if (_memoryCache.containsKey(cacheKey)) return false;
     try {
       if (SettingsProvider.prefs.getString(cacheKey) != null) return false;
     } catch (_) {}
 
-    if (langCode == 'en') {
+    if (targetLangCode == 'en') {
       return _japaneseRegex.hasMatch(trimmed) || _myanmarRegex.hasMatch(trimmed);
-    } else if (langCode == 'ja') {
+    } else if (targetLangCode == 'ja') {
       return (!_japaneseRegex.hasMatch(trimmed) &&
               _latinWordRegex.hasMatch(trimmed)) ||
           _myanmarRegex.hasMatch(trimmed);
-    } else if (langCode == 'my') {
+    } else if (targetLangCode == 'my') {
       return !_myanmarRegex.hasMatch(trimmed) &&
           (_latinWordRegex.hasMatch(trimmed) || _japaneseRegex.hasMatch(trimmed));
     }
@@ -276,10 +224,12 @@ class AutoTranslator {
   }
 
   /// Translates [rawText] into [langCode] ('en', 'ja', or 'my') using Gemini Flash
+  /// (redirecting Japanese text to English when [langCode] is 'my')
   /// and caches the result in memory and SharedPreferences.
   static Future<String> translateAsync(String rawText, String langCode) async {
     final trimmed = rawText.trim();
-    final cacheKey = 'autotr_${langCode}_$trimmed';
+    final targetLangCode = resolveTargetLangCode(trimmed, langCode);
+    final cacheKey = 'autotr_${targetLangCode}_$trimmed';
 
     if (_memoryCache.containsKey(cacheKey)) {
       return _memoryCache[cacheKey]!;
@@ -296,7 +246,7 @@ class AutoTranslator {
       return _inFlight[cacheKey]!;
     }
 
-    final future = _performAiTranslation(trimmed, langCode, cacheKey);
+    final future = _performAiTranslation(trimmed, targetLangCode, cacheKey);
     _inFlight[cacheKey] = future;
     try {
       return await future;
@@ -319,13 +269,14 @@ class AutoTranslator {
         dbgToken = await FirebaseAppCheck.instance.getToken(false);
       } catch (_) {}
       final googleAI = FirebaseAI.googleAI(
-        appCheck: FirebaseAppCheck.instance,
-        auth: FirebaseAuth.instance,
         useLimitedUseAppCheckTokens: false,
       );
       final model = googleAI.generativeModel(
         model: 'gemini-flash-latest',
-        httpClient: _AppCheckRetryClient(overrideAppCheckToken: dbgToken),
+        httpClient: AppCheckHttpClient(
+          overrideAppCheckToken: dbgToken,
+          debugLabel: 'AutoTranslator',
+        ),
       );
       final prompt = TextPart(
         'Translate the following receipt/budget text into natural $targetLanguageName. '
@@ -339,12 +290,130 @@ class AutoTranslator {
         try {
           await SettingsProvider.prefs.setString(cacheKey, translated);
         } catch (_) {}
+        translationVersion.value++;
         return translated;
       }
     } catch (e) {
       debugPrint('AutoTranslator fallback for "$text": $e');
     }
     return text;
+  }
+
+  /// Translates a list of recorded transaction / budget / saving goal strings in bulk
+  /// into [appLangCode] (automatically translating Japanese data into English instead of Myanmar
+  /// when [appLangCode] is 'my').
+  static Future<void> translateAllRecordedTexts(
+    Iterable<String> texts,
+    String appLangCode,
+  ) async {
+    if (_isBulkTranslating) return;
+    _isBulkTranslating = true;
+    try {
+      // Group unique texts that still need translation by their effective target language ('en', 'ja', or 'my')
+      final Map<String, List<String>> byTargetLang = {};
+      final Set<String> seen = {};
+      for (final raw in texts) {
+        final trimmed = raw.trim();
+        if (trimmed.isEmpty || !seen.add(trimmed)) continue;
+        if (!needsAsyncTranslation(trimmed, appLangCode)) continue;
+        final targetLang = resolveTargetLangCode(trimmed, appLangCode);
+        byTargetLang.putIfAbsent(targetLang, () => []).add(trimmed);
+      }
+
+      if (byTargetLang.isEmpty) return;
+
+      for (final entry in byTargetLang.entries) {
+        final targetLang = entry.key;
+        final items = entry.value;
+        // Process in batches of up to 15 items per Gemini JSON call for fast bulk translation
+        const int batchSize = 15;
+        for (int i = 0; i < items.length; i += batchSize) {
+          final batch = items.sublist(
+            i,
+            (i + batchSize > items.length) ? items.length : i + batchSize,
+          );
+          await _translateBatch(batch, targetLang);
+        }
+      }
+    } finally {
+      _isBulkTranslating = false;
+    }
+  }
+
+  static Future<void> _translateBatch(
+    List<String> batch,
+    String targetLangCode,
+  ) async {
+    if (batch.isEmpty) return;
+    if (batch.length == 1) {
+      await translateAsync(batch.first, targetLangCode);
+      return;
+    }
+
+    final targetLanguageName = targetLangCode == 'ja'
+        ? 'Japanese'
+        : (targetLangCode == 'my' ? 'Burmese (Myanmar Unicode)' : 'English');
+
+    try {
+      String? dbgToken;
+      try {
+        dbgToken = await FirebaseAppCheck.instance.getToken(false);
+      } catch (_) {}
+      final googleAI = FirebaseAI.googleAI(
+        useLimitedUseAppCheckTokens: false,
+      );
+      final model = googleAI.generativeModel(
+        model: 'gemini-flash-latest',
+        generationConfig: GenerationConfig(
+          responseMimeType: 'application/json',
+        ),
+        httpClient: AppCheckHttpClient(
+          overrideAppCheckToken: dbgToken,
+          debugLabel: 'AutoTranslator',
+        ),
+      );
+
+      final inputMap = <String, String>{
+        for (int idx = 0; idx < batch.length; idx++) '$idx': batch[idx],
+      };
+
+      final prompt = TextPart(
+        'Translate each value in the following JSON object into natural $targetLanguageName. '
+        'Keep the exact line breaks, bullet points ("- "), numbers, and currency symbols/amounts unchanged. '
+        'Return ONLY a valid JSON object with the exact same keys ("0", "1", ...) mapped to their translated strings:\n'
+        '${jsonEncode(inputMap)}',
+      );
+
+      final response = await model.generateContent([Content.multi([prompt])]);
+      final rawJson = (response.text ?? '{}')
+          .replaceAll('```json', '')
+          .replaceAll('```', '')
+          .trim();
+      final decoded = jsonDecode(rawJson);
+      if (decoded is Map) {
+        bool anySaved = false;
+        for (int idx = 0; idx < batch.length; idx++) {
+          final original = batch[idx];
+          final translated = decoded['$idx']?.toString().trim();
+          if (translated != null && translated.isNotEmpty) {
+            final cacheKey = 'autotr_${targetLangCode}_$original';
+            _memoryCache[cacheKey] = translated;
+            anySaved = true;
+            try {
+              await SettingsProvider.prefs.setString(cacheKey, translated);
+            } catch (_) {}
+          }
+        }
+        if (anySaved) {
+          translationVersion.value++;
+        }
+      }
+    } catch (e) {
+      debugPrint('Batch translation fallback: $e');
+      for (final item in batch) {
+        await translateAsync(item, targetLangCode);
+      }
+    }
   }
 }
 
@@ -375,6 +444,23 @@ class _AutoLocalizedTextState extends State<AutoLocalizedText> {
   String? _asyncTranslated;
   String? _lastLangCode;
   String? _lastRawText;
+
+  @override
+  void initState() {
+    super.initState();
+    AutoTranslator.translationVersion.addListener(_onBulkTranslationUpdated);
+  }
+
+  @override
+  void dispose() {
+    AutoTranslator.translationVersion.removeListener(_onBulkTranslationUpdated);
+    super.dispose();
+  }
+
+  void _onBulkTranslationUpdated() {
+    if (!mounted) return;
+    setState(() {});
+  }
 
   @override
   void didChangeDependencies() {

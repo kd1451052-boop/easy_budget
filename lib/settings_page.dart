@@ -261,12 +261,21 @@ class _SettingsPageState extends State<SettingsPage> {
                 // Trigger Confirmation
                 _confirmChange(
                   AppLocalizations.of(context)!.confirmLanguage,
-                  AppLocalizations.of(context)!.confirmLanguageDesc(displayLang),
+                  AppLocalizations.of(
+                    context,
+                  )!.confirmLanguageDesc(displayLang),
                   () {
-                    Provider.of<SettingsProvider>(
+                    final settingsProv = Provider.of<SettingsProvider>(
                       context,
                       listen: false,
-                    ).updateLanguage(lang);
+                    );
+                    settingsProv.updateLanguage(lang);
+                    Provider.of<TransactionProvider>(
+                      context,
+                      listen: false,
+                    ).translateAllRecordedData(
+                      settingsProv.locale.languageCode,
+                    );
                   },
                 );
               }
@@ -316,9 +325,12 @@ class _SettingsPageState extends State<SettingsPage> {
           final file = File('${directory.path}/transactions.csv');
           await file.writeAsString(csv.toString());
 
-          await Share.shareXFiles([
-            XFile(file.path),
-          ], text: 'Easy Budget Transactions Export');
+          await SharePlus.instance.share(
+            ShareParams(
+              files: [XFile(file.path)],
+              text: 'Easy Budget Transactions Export',
+            ),
+          );
         } catch (e) {
           debugPrint("Export failed: $e");
         }
@@ -329,107 +341,94 @@ class _SettingsPageState extends State<SettingsPage> {
   // Serializes all transactions to JSON, compresses them into a ZIP archive in the app documents folder, and offers sharing.
   void _backupDataToZip(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    _confirmChange(
-      l10n.backupDataTitle,
-      l10n.backupDataConfirmDesc,
-      () async {
-        final provider = Provider.of<TransactionProvider>(
+    _confirmChange(l10n.backupDataTitle, l10n.backupDataConfirmDesc, () async {
+      final provider = Provider.of<TransactionProvider>(context, listen: false);
+      final transactions = provider.transactions;
+
+      if (transactions.isEmpty) {
+        ScaffoldMessenger.of(
           context,
-          listen: false,
+        ).showSnackBar(SnackBar(content: Text(l10n.noDataToBackup)));
+        return;
+      }
+
+      try {
+        final archive = Archive();
+
+        final txJsonList = transactions
+            .map(
+              (t) => {
+                'id': t.id,
+                'amount': t.amount,
+                'type': t.type.toString(),
+                'category': t.category,
+                'description': t.description,
+                'dateTime': t.dateTime.toIso8601String(),
+              },
+            )
+            .toList();
+
+        final jsonString = jsonEncode(txJsonList);
+        final jsonBytes = utf8.encode(jsonString);
+
+        archive.addFile(
+          ArchiveFile('transactions_backup.json', jsonBytes.length, jsonBytes),
         );
-        final transactions = provider.transactions;
 
-        if (transactions.isEmpty) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(l10n.noDataToBackup)));
-          return;
-        }
+        final zipData = ZipEncoder().encode(archive);
 
-        try {
-          final archive = Archive();
+        final directory = await getApplicationDocumentsDirectory();
+        final dateStr = DateTime.now()
+            .toIso8601String()
+            .replaceAll(':', '-')
+            .split('.')[0];
+        final zipFile = File(
+          '${directory.path}/EasyBudget_Backup_$dateStr.zip',
+        );
 
-          final txJsonList = transactions
-              .map(
-                (t) => {
-                  'id': t.id,
-                  'amount': t.amount,
-                  'type': t.type.toString(),
-                  'category': t.category,
-                  'description': t.description,
-                  'dateTime': t.dateTime.toIso8601String(),
+        await zipFile.writeAsBytes(zipData);
+
+        if (!context.mounted) return;
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Text(
+              l10n.backupSuccessful,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            content: Text(l10n.backupSavedTo(zipFile.path)),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  SharePlus.instance.share(
+                    ShareParams(
+                      files: [XFile(zipFile.path)],
+                      text: 'My Easy Budget Backup',
+                    ),
+                  );
                 },
-              )
-              .toList();
-
-          final jsonString = jsonEncode(txJsonList);
-          final jsonBytes = utf8.encode(jsonString);
-
-          archive.addFile(
-            ArchiveFile(
-              'transactions_backup.json',
-              jsonBytes.length,
-              jsonBytes,
-            ),
-          );
-
-          final zipData = ZipEncoder().encode(archive);
-
-          final directory = await getApplicationDocumentsDirectory();
-          final dateStr = DateTime.now()
-              .toIso8601String()
-              .replaceAll(':', '-')
-              .split('.')[0];
-          final zipFile = File(
-            '${directory.path}/EasyBudget_Backup_$dateStr.zip',
-          );
-
-          await zipFile.writeAsBytes(zipData);
-
-          if (!context.mounted) return;
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                child: Text(l10n.shareExport),
               ),
-              title: Text(
-                l10n.backupSuccessful,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.black),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK', style: TextStyle(color: Colors.white)),
               ),
-              content: Text(l10n.backupSavedTo(zipFile.path)),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Share.shareXFiles([
-                      XFile(zipFile.path),
-                    ], text: 'My Easy Budget Backup');
-                  },
-                  child: Text(l10n.shareExport),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black,
-                  ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text(
-                    'OK',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-          );
-        } catch (e) {
-          debugPrint("Backup failed: $e");
-          if (!context.mounted) return;
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Backup failed: $e')));
-        }
-      },
-    );
+            ],
+          ),
+        );
+      } catch (e) {
+        debugPrint("Backup failed: $e");
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Backup failed: $e')));
+      }
+    });
   }
 
   // Confirms with the user, signs out from FirebaseAuth (or navigates a guest to LoginPage),
@@ -443,33 +442,30 @@ class _SettingsPageState extends State<SettingsPage> {
     final String desc;
     if (isSwitchAccount) {
       title = isGuest ? l10n.login : l10n.switchAccount;
-      desc = isGuest ? l10n.loginAccountConfirmDesc : l10n.switchAccountConfirmDesc;
+      desc = isGuest
+          ? l10n.loginAccountConfirmDesc
+          : l10n.switchAccountConfirmDesc;
     } else {
       title = l10n.logOut;
       desc = l10n.logOutConfirmDesc;
     }
 
-    _confirmChange(
-      title,
-      desc,
-      () async {
-        if (isSwitchAccount && isGuest) {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const LoginPage()),
-          );
-          return;
-        }
-        if (!isSwitchAccount) {
-          settings.updateRememberMe(false);
-          settings.updateRememberedEmail('');
-        }
-        settings.setGuestUser(false);
-        await FirebaseAuth.instance.signOut();
-        if (!context.mounted) return;
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      },
-      showSnackBar: false,
-    );
+    _confirmChange(title, desc, () async {
+      if (isSwitchAccount && isGuest) {
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const LoginPage()));
+        return;
+      }
+      if (!isSwitchAccount) {
+        settings.updateRememberMe(false);
+        settings.updateRememberedEmail('');
+      }
+      settings.setGuestUser(false);
+      await FirebaseAuth.instance.signOut();
+      if (!context.mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }, showSnackBar: false);
   }
 
   // Prompts for confirmation before wiping all transactions, budgets, and savings goals in TransactionProvider.

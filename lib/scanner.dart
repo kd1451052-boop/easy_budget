@@ -1,12 +1,10 @@
 import 'dart:convert';
 import 'package:easy_budget/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http; // ignore: depend_on_referenced_packages
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_ai/firebase_ai.dart';
-import 'package:firebase_app_check/firebase_app_check.dart'; // TEMP debug
-import 'package:firebase_auth/firebase_auth.dart'; // TEMP debug
+import 'package:firebase_app_check/firebase_app_check.dart';
 
 import 'settings_provider.dart';
 import 'transaction_provider.dart';
@@ -14,74 +12,7 @@ import 'gamification_provider.dart';
 import 'history.dart';
 import 'category_localization.dart';
 import 'auto_translator.dart';
-
-class _DebugHttpClient extends http.BaseClient {
-  final http.Client _inner = http.Client();
-  final String? overrideAppCheckToken;
-
-  _DebugHttpClient({this.overrideAppCheckToken});
-
-  http.Request _cloneRequest(http.BaseRequest original, List<int> bodyBytes) {
-    final copy = http.Request(original.method, original.url)
-      ..followRedirects = original.followRedirects
-      ..maxRedirects = original.maxRedirects
-      ..persistentConnection = original.persistentConnection
-      ..headers.addAll(original.headers)
-      ..bodyBytes = bodyBytes;
-    return copy;
-  }
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final bodyBytes = await request.finalize().toBytes();
-
-    if (overrideAppCheckToken != null) {
-      request.headers['X-Firebase-AppCheck'] = overrideAppCheckToken!;
-    }
-
-    var reqToSend = _cloneRequest(request, bodyBytes);
-    var streamed = await _inner.send(reqToSend);
-    var bytes = await streamed.stream.toBytes();
-
-    // If cached token was rejected (401), retry with a force-refreshed standard token,
-    // and then a limited-use token if Replay Protection is enforced.
-    if (streamed.statusCode == 401) {
-      for (final fetchToken in <Future<String?> Function()>[
-        () => FirebaseAppCheck.instance.getToken(true),
-        () => FirebaseAppCheck.instance.getLimitedUseToken(),
-      ]) {
-        try {
-          final fallbackToken = await fetchToken();
-          if (fallbackToken != null && fallbackToken.isNotEmpty) {
-            final retryReq = _cloneRequest(request, bodyBytes);
-            retryReq.headers['X-Firebase-AppCheck'] = fallbackToken;
-            streamed = await _inner.send(retryReq);
-            bytes = await streamed.stream.toBytes();
-            if (streamed.statusCode != 401) break;
-          }
-        } catch (e) {
-          debugPrint('AppCheck fallback token fetch failed: $e');
-        }
-      }
-    }
-
-    if (streamed.statusCode != 200) {
-      debugPrint(
-        'DBG_HTTP_ERR (${streamed.statusCode}): ${utf8.decode(bytes, allowMalformed: true)}',
-      );
-    }
-    return http.StreamedResponse(
-      Stream.value(bytes),
-      streamed.statusCode,
-      contentLength: bytes.length,
-      request: streamed.request,
-      headers: streamed.headers,
-      isRedirect: streamed.isRedirect,
-      persistentConnection: streamed.persistentConnection,
-      reasonPhrase: streamed.reasonPhrase,
-    );
-  }
-}
+import 'services/app_check_http_client.dart';
 
 class Scanner extends StatefulWidget {
   final ImageSource? initialSource;
@@ -334,11 +265,7 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
       } catch (err) {
         debugPrint('DBG_APPCHECK_TOKEN_ERROR: $err');
       }
-      final googleAI = FirebaseAI.googleAI(
-        appCheck: FirebaseAppCheck.instance,
-        auth: FirebaseAuth.instance,
-        useLimitedUseAppCheckTokens: false,
-      );
+      final googleAI = FirebaseAI.googleAI(useLimitedUseAppCheckTokens: false);
       final bytes = await image.readAsBytes();
 
       final targetLanguage = settings.selectedLanguage == 'Japanese'
@@ -379,7 +306,10 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
             generationConfig: GenerationConfig(
               responseMimeType: 'application/json',
             ),
-            httpClient: _DebugHttpClient(overrideAppCheckToken: dbgToken),
+            httpClient: AppCheckHttpClient(
+              overrideAppCheckToken: dbgToken,
+              debugLabel: 'Scanner',
+            ),
           );
           response = await model.generateContent([
             Content.multi([prompt, imagePart]),
@@ -387,7 +317,9 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
           break;
         } catch (err) {
           lastError = err;
-          debugPrint('Model $modelName failed, trying fallback if available: $err');
+          debugPrint(
+            'Model $modelName failed, trying fallback if available: $err',
+          );
         }
       }
       if (response == null) {
@@ -817,9 +749,7 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
             adjustedAmount = (total - allocatedSoFar).clamp(0.0, total);
           } else {
             adjustedAmount = settings.currencyHasDecimals
-                ? double.parse(
-                    (rawSubtotal * scaleFactor).toStringAsFixed(2),
-                  )
+                ? double.parse((rawSubtotal * scaleFactor).toStringAsFixed(2))
                 : (rawSubtotal * scaleFactor).roundToDouble();
             allocatedSoFar += adjustedAmount;
           }

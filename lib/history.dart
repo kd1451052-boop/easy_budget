@@ -12,12 +12,10 @@
 //See the License for the specific language governing permissions and
 //limitations under the License.
 
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http; // ignore: depend_on_referenced_packages
-import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
-import 'settings_provider.dart';
 
 enum TransactionType { income, expense }
 
@@ -385,12 +383,21 @@ class _SafeProductImageState extends State<SafeProductImage> {
   // Fetches image bytes via HTTP GET with a browser-compatible User-Agent header,
   // returning null without throwing on non-200 status codes.
   static Future<Uint8List?> _fetchUrlBytes(String url) async {
+    if (url.startsWith('data:image')) {
+      try {
+        final commaIdx = url.indexOf(',');
+        if (commaIdx >= 0) {
+          return base64Decode(url.substring(commaIdx + 1));
+        }
+      } catch (_) {}
+      return null;
+    }
     final uri = Uri.tryParse(url);
     if (uri == null ||
         uri.scheme != 'https' ||
         url.contains('loremflickr.com') ||
         url.contains('unsplash.com') ||
-        url.length > 500) {
+        url.length > 800) {
       return null;
     }
     try {
@@ -445,293 +452,6 @@ class _SafeProductImageState extends State<SafeProductImage> {
       cacheWidth: widget.cacheWidth,
       fit: widget.fit,
       errorBuilder: (_, _, _) => widget.fallback,
-    );
-  }
-}
-
-/// A simple helper class for the calendar UI to track day state.
-class CalendarDay {
-  final DateTime date;
-  final bool hasIncome;
-  final bool hasExpense;
-  final bool isSelected;
-
-  CalendarDay({
-    required this.date,
-    this.hasIncome = false,
-    this.hasExpense = false,
-    this.isSelected = false,
-  });
-}
-
-class TransactionHistoryScreen extends StatelessWidget {
-  const TransactionHistoryScreen({super.key});
-
-  /// Temporary mock data used for initial UI development.
-  /// In a real app, this would be fetched from the [TransactionRepository].
-  List<AppTransaction> get transactions => [
-    AppTransaction(
-      id: '1',
-      type: TransactionType.expense,
-      category: 'Food',
-      description: 'Lunch with team',
-      amount: 45.50,
-      dateTime: DateTime(2026, 6, 11, 14, 46),
-      iconCodePoint: Icons.restaurant.codePoint,
-      iconColorValue: const Color(0xFFFF9800).toARGB32(),
-    ),
-    AppTransaction(
-      id: '2',
-      type: TransactionType.income,
-      category: 'Salary',
-      description: 'Monthly Salary',
-      amount: 3000.00,
-      dateTime: DateTime(2026, 6, 10, 14, 46),
-      iconCodePoint: Icons.attach_money.codePoint,
-      iconColorValue: const Color(0xFF4CAF50).toARGB32(),
-    ),
-    AppTransaction(
-      id: '3',
-      type: TransactionType.expense,
-      category: 'Bill',
-      description: 'Electricity Bill',
-      amount: 120.00,
-      dateTime: DateTime(2026, 6, 8, 14, 46),
-      iconCodePoint: Icons.bolt.codePoint,
-      iconColorValue: const Color(0xFF2196F3).toARGB32(),
-    ),
-  ];
-
-  /// Converts a [DateTime] object into a user-friendly string (e.g., "Jun 11, 14:46 PM").
-  String _formatDateTime(DateTime dateTime) {
-    final months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[dateTime.month - 1]} ${dateTime.day}, ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')} ${dateTime.hour >= 12 ? 'PM' : 'AM'}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'History',
-          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-        ),
-        centerTitle: false,
-      ),
-      body: Column(
-        children: [
-          _buildCalendarStrip(),
-          const SizedBox(height: 20),
-          Expanded(
-            child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(32),
-                  topRight: Radius.circular(32),
-                ),
-              ),
-              child: transactions.isEmpty
-                  ? _buildEmptyState()
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(24),
-                      itemCount: transactions.length,
-                      itemBuilder: (context, index) =>
-                          _buildTransactionRow(context, transactions[index]),
-                    ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Builds the horizontal scrolling list of dates at the top of the screen.
-  /// It highlights the selected day and shows dots for income/expenses.
-  Widget _buildCalendarStrip() {
-    // Mocking a weekly strip
-    final days = List.generate(
-      7,
-      (i) => DateTime.now().add(Duration(days: i - 3)),
-    );
-    return SizedBox(
-      height: 100,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: days.length,
-        itemBuilder: (context, index) {
-          final date = days[index];
-          final isSelected = index == 3; // Mocking today as selected
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Column(
-              children: [
-                Text(
-                  [
-                    'Sun',
-                    'Mon',
-                    'Tue',
-                    'Wed',
-                    'Thu',
-                    'Fri',
-                    'Sat',
-                  ][date.weekday % 7],
-                  style: TextStyle(
-                    color: Colors.grey.shade500,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  width: 45,
-                  height: 45,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? const Color(0xFF6366F1)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                    border: !isSelected
-                        ? Border.all(color: Colors.grey.shade200)
-                        : null,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    '${date.day}',
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.black,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (index % 2 == 0)
-                      Container(
-                        width: 4,
-                        height: 4,
-                        decoration: const BoxDecoration(
-                          color: Colors.green,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    if (index % 3 == 0) const SizedBox(width: 2),
-                    if (index % 3 == 0)
-                      Container(
-                        width: 4,
-                        height: 4,
-                        decoration: const BoxDecoration(
-                          color: Colors.red,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// Shown when there is no data to display for the current selection.
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            size: 80,
-            color: Colors.grey.shade300,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No transactions for this day',
-            style: TextStyle(color: Colors.grey.shade500, fontSize: 16),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// A single row representing a transaction in the history list.
-  Widget _buildTransactionRow(
-    BuildContext context,
-    AppTransaction transaction,
-  ) {
-    final isIncome = transaction.type == TransactionType.income;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Row(
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: transaction.iconColor.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(transaction.icon, color: transaction.iconColor),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  transaction.category,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${transaction.description} • ${_formatDateTime(transaction.dateTime)}',
-                  style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          Text(
-            '${isIncome ? '+' : '-'}${Provider.of<SettingsProvider>(context).currencySymbol}${NumberFormat("#,##0.00", "en_US").format(transaction.amount.abs())}',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              color: isIncome
-                  ? Colors.green
-                  : Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

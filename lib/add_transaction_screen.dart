@@ -196,7 +196,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       iconCodePoint: _selectedIcon.codePoint, // Uses the active icon
       iconColorValue:
           (_selectedType == TransactionType.income ? Colors.green : Colors.red)
-              .value,
+              .toARGB32(),
     );
 
     Provider.of<TransactionProvider>(context, listen: false).addTransaction(tx);
