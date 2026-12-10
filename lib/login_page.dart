@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
 
 import 'settings_provider.dart';
-import 'main_navigation_screen.dart';
 import 'update_notifier.dart';
 import 'auto_translator.dart';
 
@@ -257,11 +256,7 @@ class _LoginPageState extends State<LoginPage> {
                         if (Navigator.of(context).canPop()) {
                           Navigator.of(context).pop();
                         } else {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (_) => const MainNavigationScreen(),
-                            ),
-                          );
+                          Navigator.of(context).pushReplacementNamed('/main');
                         }
                       },
               ),

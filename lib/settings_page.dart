@@ -35,13 +35,16 @@ class _SettingsPageState extends State<SettingsPage> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
+        automaticallyImplyLeading: false,
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: Icon(
+                  Icons.arrow_back,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
         title: Text(
           AppLocalizations.of(context)!.settings,
           style: TextStyle(
@@ -57,26 +60,15 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           Consumer<GamificationProvider>(
             builder: (context, gamification, _) {
-              final unclaimedMilestones =
-                  gamification.unclaimedMilestoneRewardsCount;
-              final unclaimedAchievements =
-                  gamification.unclaimedAchievementRewardsCount;
+              final totalUnclaimed = gamification.totalUnclaimedRewardsCount;
               return Column(
                 children: [
                   _buildSettingTile(
                     Icons.local_fire_department_rounded,
                     AppLocalizations.of(context)!.dailyStreak,
-                    unclaimedMilestones > 0
-                        ? tr(
-                            context,
-                            '$unclaimedMilestones Reward',
-                            '報酬$unclaimedMilestones件',
-                            'ဆုလာဘ် $unclaimedMilestones ခု',
-                          )
-                        : AppLocalizations.of(
-                            context,
-                          )!.streakDaysCount(gamification.currentStreak),
-                    highlightTrailing: unclaimedMilestones > 0,
+                    AppLocalizations.of(
+                      context,
+                    )!.streakDaysCount(gamification.currentStreak),
                     onTap: () {
                       Navigator.push(
                         context,
@@ -87,15 +79,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   _buildSettingTile(
                     Icons.emoji_events,
                     AppLocalizations.of(context)!.achievementsAndBadges,
-                    unclaimedAchievements > 0
+                    totalUnclaimed > 0
                         ? tr(
                             context,
-                            '$unclaimedAchievements to Claim',
-                            '未受取$unclaimedAchievements件',
-                            '$unclaimedAchievements ခု ရယူရန်',
+                            '$totalUnclaimed to Claim',
+                            '未受取$totalUnclaimed件',
+                            '$totalUnclaimed ခု ရယူရန်',
                           )
                         : null,
-                    highlightTrailing: unclaimedAchievements > 0,
+                    highlightTrailing: totalUnclaimed > 0,
                     onTap: () {
                       Navigator.push(
                         context,
@@ -191,7 +183,11 @@ class _SettingsPageState extends State<SettingsPage> {
             onPressed: () => Navigator.pop(ctx), // Cancel does nothing
             child: Text(
               AppLocalizations.of(context)!.cancel,
-              style: const TextStyle(color: Colors.black54),
+              style: TextStyle(
+                color: Theme.of(
+                  ctx,
+                ).colorScheme.onSurface.withValues(alpha: 0.7),
+              ),
             ),
           ),
           ElevatedButton(
@@ -363,13 +359,17 @@ class _SettingsPageState extends State<SettingsPage> {
           debugPrint("Export failed: $e");
         }
       },
+      showSnackBar: false,
     );
   }
 
   // Serializes all transactions to JSON, compresses them into a ZIP archive in the app documents folder, and offers sharing.
   void _backupDataToZip(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    _confirmChange(l10n.backupDataTitle, l10n.backupDataConfirmDesc, () async {
+    _confirmChange(
+      l10n.backupDataTitle,
+      l10n.backupDataConfirmDesc,
+      () async {
       final provider = Provider.of<TransactionProvider>(context, listen: false);
       final transactions = provider.transactions;
 
@@ -456,7 +456,7 @@ class _SettingsPageState extends State<SettingsPage> {
           context,
         ).showSnackBar(SnackBar(content: Text('Backup failed: $e')));
       }
-    });
+    }, showSnackBar: false);
   }
 
   // Confirms with the user, signs out from FirebaseAuth (or navigates a guest to LoginPage),
@@ -515,7 +515,11 @@ class _SettingsPageState extends State<SettingsPage> {
             onPressed: () => Navigator.pop(ctx),
             child: Text(
               AppLocalizations.of(context)!.cancel,
-              style: const TextStyle(color: Colors.black54),
+              style: TextStyle(
+                color: Theme.of(
+                  ctx,
+                ).colorScheme.onSurface.withValues(alpha: 0.7),
+              ),
             ),
           ),
           ElevatedButton(
@@ -644,7 +648,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                          color: const Color(
+                            0xFF10B981,
+                          ).withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(

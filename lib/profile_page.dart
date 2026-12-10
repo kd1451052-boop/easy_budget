@@ -68,9 +68,9 @@ class _ProfilePageState extends State<ProfilePage> {
       case 'bronze':
         return tr(
           context,
-          'Claim "First Step" achievement or "3-Day Spark" streak reward to unlock.',
-          '「最初の一歩」実績または「3日連続」報酬を受け取ると解放されます。',
-          '“First Step” အောင်မြင်မှု သို့မဟုတ် ၃ ရက်ဆက်တိုက် ဆုလာဘ် ရယူပြီး ဖွင့်ပါ။',
+          'Claim "First Step" achievement reward to unlock.',
+          '「最初の一歩」実績の報酬を受け取ると解放されます。',
+          '“First Step” အောင်မြင်မှု ဆုလာဘ် ရယူပြီး ဖွင့်ပါ။',
         );
       case 'silver':
         return tr(
@@ -82,9 +82,9 @@ class _ProfilePageState extends State<ProfilePage> {
       case 'gold':
         return tr(
           context,
-          'Claim "7-Day Consistency" achievement or "1-Week Warrior" reward to unlock.',
-          '「7日間の継続」実績または「1週間」報酬を受け取ると解放されます。',
-          '၇ ရက် ဆက်တိုက်မှတ်တမ်း ဆုလာဘ် ရယူပြီး ဖွင့်ပါ။',
+          'Claim "1-Week Warrior" (7-Day Streak) reward in Achievements to unlock.',
+          '実績の「1週間ウォリアー」（7日連続）報酬を受け取ると解放されます。',
+          'အောင်မြင်မှုများမှ ၇ ရက် ဆက်တိုက်မှတ်တမ်း ဆုလာဘ် ရယူပြီး ဖွင့်ပါ။',
         );
       case 'emerald':
         return tr(

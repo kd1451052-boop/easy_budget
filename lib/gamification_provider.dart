@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum AchievementCategory { tracking, streak }
+
 class Achievement {
   final String id;
+  final AchievementCategory category;
   final String title;
   final String description;
   final String rewardLabel;
@@ -17,6 +20,7 @@ class Achievement {
 
   Achievement({
     required this.id,
+    this.category = AchievementCategory.tracking,
     this.title = '',
     this.description = '',
     this.rewardLabel = '',
@@ -79,15 +83,14 @@ class GamificationProvider with ChangeNotifier {
   Future<void>? _loadFuture;
 
   // ==========================================================================
-  // EASY ACHIEVEMENT REGISTRY:
-  // Add any new Achievement here in 1 step! The AchievementsPage UI will
-  // automatically render its title, description, icon, progress bar, and reward.
-  // Trigger progress anywhere in the app using:
-  //   gamification.incrementAchievement('your_id');
+  // EASY ACHIEVEMENT REGISTRY (Tracking & Scanning Category):
+  // Non-overlapping activity achievements. Streak goals live in _streakMilestones
+  // and are displayed under the "Streak Goals" category on AchievementsPage.
   // ==========================================================================
   final List<Achievement> _achievements = [
     Achievement(
       id: 'first_expense',
+      category: AchievementCategory.tracking,
       title: 'First Step',
       description: 'Log your first transaction',
       rewardLabel: 'Bronze Starter Frame',
@@ -98,6 +101,7 @@ class GamificationProvider with ChangeNotifier {
     ),
     Achievement(
       id: 'receipt_master_10',
+      category: AchievementCategory.tracking,
       title: 'Receipt Master',
       description: 'Scan 10 receipts with AI Scanner',
       rewardLabel: 'Silver Scanner Frame',
@@ -106,22 +110,11 @@ class GamificationProvider with ChangeNotifier {
       iconData: Icons.receipt_long,
       targetProgress: 10,
     ),
-    Achievement(
-      id: 'streak_7_days',
-      title: '7-Day Consistency',
-      description: 'Maintain a 7-day streak',
-      rewardLabel: 'Golden Flame Frame',
-      rewardFrameId: 'gold',
-      rewardBadgeId: 'badge_consistency_7',
-      iconData: Icons.local_fire_department,
-      targetProgress: 7,
-    ),
   ];
 
   // ==========================================================================
-  // EASY STREAK MILESTONES & REWARDS REGISTRY:
-  // Add any new StreakMilestone here in 1 step! The StreakPage UI will
-  // automatically render the milestone card, progress bar, and reward label.
+  // STREAK GOALS & REWARDS REGISTRY (Streak Goals Category in AchievementsPage):
+  // Every milestone grants a unique, non-overlapping reward.
   // ==========================================================================
   final List<StreakMilestone> _streakMilestones = [
     StreakMilestone(
@@ -129,9 +122,9 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 3,
       title: '3-Day Spark',
       subtitle: 'Build the daily budgeting habit',
-      rewardLabel: 'Spark Badge & Bronze Frame',
-      rewardFrameId: 'bronze',
+      rewardLabel: 'Spark Badge + 1x Streak Freeze',
       rewardBadgeId: 'badge_spark_3',
+      rewardStreakFreezes: 1,
       icon: Icons.bolt_rounded,
       accentColor: const Color(0xFFF59E0B),
     ),
@@ -139,7 +132,7 @@ class GamificationProvider with ChangeNotifier {
       id: 'streak_goal_7',
       targetDays: 7,
       title: '1-Week Warrior',
-      subtitle: 'Complete a full week of tracking',
+      subtitle: 'Maintain a 7-day streak',
       rewardLabel: 'Golden Flame Frame',
       rewardFrameId: 'gold',
       rewardBadgeId: 'badge_warrior_7',
@@ -151,9 +144,9 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 14,
       title: '2-Week Consistency',
       subtitle: 'Two weeks of unstoppable momentum',
-      rewardLabel: '1x Streak Freeze & Badge',
+      rewardLabel: 'Consistency Badge + 2x Streak Freeze',
       rewardBadgeId: 'badge_freeze_14',
-      rewardStreakFreezes: 1,
+      rewardStreakFreezes: 2,
       icon: Icons.ac_unit_rounded,
       accentColor: const Color(0xFF3B82F6),
     ),
@@ -211,6 +204,9 @@ class GamificationProvider with ChangeNotifier {
   int get unclaimedMilestoneRewardsCount => _streakMilestones
       .where((m) => _currentStreak >= m.targetDays && !m.isRewardClaimed)
       .length;
+
+  int get totalUnclaimedRewardsCount =>
+      unclaimedAchievementRewardsCount + unclaimedMilestoneRewardsCount;
 
   // Function to call when we want to trigger confetti
   Function()? onAchievementUnlocked;
@@ -276,6 +272,16 @@ class GamificationProvider with ChangeNotifier {
     for (var milestone in _streakMilestones) {
       milestone.isRewardClaimed =
           prefs.getBool('streak_reward_claimed_${milestone.id}') ?? false;
+    }
+
+    // Migrate legacy duplicate 'streak_7_days' claim into 'streak_goal_7' if present
+    if (prefs.getBool('ach_claimed_streak_7_days') == true) {
+      final weekGoalIdx = _streakMilestones.indexWhere(
+        (m) => m.id == 'streak_goal_7',
+      );
+      if (weekGoalIdx != -1) {
+        _streakMilestones[weekGoalIdx].isRewardClaimed = true;
+      }
     }
 
     // Load reward inventory (unlocked frames, badges, streak freezes)

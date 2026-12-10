@@ -16,7 +16,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'gamification_provider.dart';
-import 'main_navigation_screen.dart';
 import 'transaction_provider.dart';
 import 'history.dart';
 import 'settings_provider.dart';
@@ -208,15 +207,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop(effectiveDateTime);
     } else {
-      Navigator.of(context).pushAndRemoveUntil(
-        PageRouteBuilder(
-          pageBuilder: (context, animation1, animation2) =>
-              const MainNavigationScreen(),
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-        ),
-        (route) => false,
-      );
+      Navigator.of(context).pushNamedAndRemoveUntil('/main', (route) => false);
     }
   }
 
@@ -575,14 +566,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                           if (Navigator.of(context).canPop()) {
                             Navigator.of(context).pop();
                           } else {
-                            Navigator.of(context).pushAndRemoveUntil(
-                              PageRouteBuilder(
-                                pageBuilder:
-                                    (context, animation1, animation2) =>
-                                        const MainNavigationScreen(),
-                                transitionDuration: Duration.zero,
-                                reverseTransitionDuration: Duration.zero,
-                              ),
+                            Navigator.of(context).pushNamedAndRemoveUntil(
+                              '/main',
                               (route) => false,
                             );
                           }

@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
 import 'gamification_provider.dart';
-import 'settings_provider.dart';
-import 'guest_registration_dialog.dart';
-import 'profile_page.dart';
+import 'achievements_page.dart';
 import 'auto_translator.dart';
 
 // ============================================================================
@@ -135,80 +133,11 @@ class _StreakPageState extends State<StreakPage>
                       ),
                       const SizedBox(height: 20),
                       _buildStreakFreezeBanner(context, gamification, isDark),
-                      const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              tr(
-                                context,
-                                'Streak Goals & Rewards',
-                                '連続記録の目標と報酬',
-                                'ဆက်တိုက်မှတ်တမ်း ရည်မှန်းချက်နှင့် ဆုလာဘ်များ',
-                              ),
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  gamification.unclaimedMilestoneRewardsCount >
-                                      0
-                                  ? const Color(
-                                      0xFF10B981,
-                                    ).withValues(alpha: 0.14)
-                                  : const Color(
-                                      0xFFFF6B00,
-                                    ).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              gamification.unclaimedMilestoneRewardsCount > 0
-                                  ? tr(
-                                      context,
-                                      '${gamification.unclaimedMilestoneRewardsCount} Ready',
-                                      '${gamification.unclaimedMilestoneRewardsCount}件受取可',
-                                      '${gamification.unclaimedMilestoneRewardsCount} ခု ရယူရန်',
-                                    )
-                                  : tr(
-                                      context,
-                                      'Profile Rewards',
-                                      'プロフィール報酬',
-                                      'ပရိုဖိုင် ဆုလာဘ်များ',
-                                    ),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color:
-                                    gamification
-                                            .unclaimedMilestoneRewardsCount >
-                                        0
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFFFF6B00),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      ...gamification.streakMilestones.map(
-                        (milestone) => _buildMilestoneCard(
-                          context: context,
-                          milestone: milestone,
-                          currentStreak: streak,
-                          gamification: gamification,
-                          isDark: isDark,
-                        ),
+                      const SizedBox(height: 20),
+                      _buildStreakGoalsShortcutCard(
+                        context,
+                        gamification,
+                        isDark,
                       ),
                     ],
                   ),
@@ -674,279 +603,133 @@ class _StreakPageState extends State<StreakPage>
     );
   }
 
-  Widget _buildMilestoneCard({
-    required BuildContext context,
-    required StreakMilestone milestone,
-    required int currentStreak,
-    required GamificationProvider gamification,
-    required bool isDark,
-  }) {
-    final isReached = currentStreak >= milestone.targetDays;
-    final progress = (currentStreak / milestone.targetDays).clamp(0.0, 1.0);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isReached
-              ? milestone.accentColor.withValues(alpha: 0.6)
-              : (isDark ? Colors.grey.shade800 : Colors.grey.shade200),
-          width: isReached ? 2 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+  // Compact shortcut card guiding users to Streak Goals & Rewards inside AchievementsPage.
+  Widget _buildStreakGoalsShortcutCard(
+    BuildContext context,
+    GamificationProvider gamification,
+    bool isDark,
+  ) {
+    final unclaimed = gamification.unclaimedMilestoneRewardsCount;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                const AchievementsPage(initialTab: AchievementTab.streak),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isReached
-                      ? milestone.accentColor.withValues(alpha: 0.15)
-                      : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
-                ),
-                child: Icon(
-                  milestone.icon,
-                  color: isReached ? milestone.accentColor : Colors.grey,
-                  size: 28,
-                ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: unclaimed > 0
+                ? const Color(0xFF10B981).withValues(alpha: 0.55)
+                : const Color(0xFFFF6B00).withValues(alpha: 0.3),
+            width: unclaimed > 0 ? 1.5 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF6B00).withValues(alpha: 0.14),
+                shape: BoxShape.circle,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: AutoLocalizedText(
-                            milestone.title,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
+              child: const Icon(
+                Icons.emoji_events_rounded,
+                color: Color(0xFFFF6B00),
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        tr(
+                          context,
+                          'Streak Goals & Rewards',
+                          '連続記録の目標と報酬',
+                          'ဆက်တိုက်မှတ်တမ်း ရည်မှန်းချက်နှင့် ဆုလာဘ်များ',
                         ),
-                        const SizedBox(width: 8),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: onSurface,
+                        ),
+                      ),
+                      if (unclaimed > 0)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 3,
+                            vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: isReached
-                                ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                                : (isDark
-                                      ? Colors.grey.shade800
-                                      : Colors.grey.shade200),
+                            color: const Color(
+                              0xFF10B981,
+                            ).withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            isReached
-                                ? AppLocalizations.of(context)!.goalReached
-                                : tr(
-                                    context,
-                                    '${currentStreak.clamp(0, milestone.targetDays)} / ${milestone.targetDays} d',
-                                    '${currentStreak.clamp(0, milestone.targetDays)} / ${milestone.targetDays}日',
-                                    '${currentStreak.clamp(0, milestone.targetDays)} / ${milestone.targetDays} ရက်',
-                                  ),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: isReached
-                                  ? const Color(0xFF10B981)
-                                  : Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 0.65),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    AutoLocalizedText(
-                      milestone.subtitle,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 7,
-              backgroundColor: isDark
-                  ? Colors.grey.shade800
-                  : Colors.grey.shade200,
-              valueColor: AlwaysStoppedAnimation<Color>(milestone.accentColor),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Reward row with interactive Claim Reward -> Profile inventory flow
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.card_giftcard_rounded,
-                      size: 16,
-                      color: milestone.accentColor,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: AutoLocalizedText(
-                        '${AppLocalizations.of(context)!.reward}: ${milestone.rewardLabel}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.75),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isReached) ...[
-                const SizedBox(width: 8),
-                Consumer<SettingsProvider>(
-                  builder: (context, settings, _) {
-                    if (!milestone.isRewardClaimed) {
-                      return ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: () async {
-                          if (settings.isGuestUser) {
-                            showGuestRegistrationDialog(
+                            tr(
                               context,
-                              featureName: 'streak rewards',
-                            );
-                            return;
-                          }
-                          // Capture navigator, messenger, and localized strings before
-                          // claiming so the SnackBarAction never uses a deactivated context
-                          // after the Claim button rebuilds into the Claimed state.
-                          final navigator = Navigator.of(context);
-                          final messenger = ScaffoldMessenger.of(context);
-                          final claimedMsg = tr(
-                            context,
-                            'Reward claimed! ${milestone.rewardLabel} added to your Profile.',
-                            '報酬を受け取りました！${milestone.rewardLabel} がプロフィールに追加されました。',
-                            'ဆုလာဘ် ရယူပြီးပါပြီ! ${milestone.rewardLabel} ကို သင်၏ ပရိုဖိုင်သို့ ထည့်သွင်းပြီးပါပြီ။',
-                          );
-                          final profileLabel = tr(
-                            context,
-                            'Profile',
-                            'プロフィール',
-                            'ပရိုဖိုင်',
-                          );
-
-                          final claimed = await gamification
-                              .claimMilestoneReward(milestone.id);
-                          if (!claimed) return;
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text(claimedMsg),
-                              action: SnackBarAction(
-                                label: profileLabel,
-                                onPressed: () {
-                                  if (!navigator.mounted) return;
-                                  navigator.push(
-                                    MaterialPageRoute(
-                                      builder: (_) => const ProfilePage(),
-                                    ),
-                                  );
-                                },
-                              ),
+                              '$unclaimed to Claim',
+                              '未受取$unclaimed件',
+                              '$unclaimed ခု ရယူရန်',
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.card_giftcard_rounded, size: 14),
-                        label: Text(
-                          tr(context, 'Claim', '受け取る', 'ရယူမည်'),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      );
-                    }
-
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            size: 13,
-                            color: Color(0xFF10B981),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            tr(context, 'Claimed', '受取済み', 'ရယူပြီး'),
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF10B981),
                             ),
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ],
-          ),
-        ],
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    tr(
+                      context,
+                      'View all streak milestones and claim your rewards in Achievements.',
+                      '実績ページで連続記録の目標を確認して報酬を受け取れます。',
+                      'အောင်မြင်မှုများ စာမျက်နှာတွင် ဆက်တိုက်မှတ်တမ်း ဆုလာဘ်များကို ကြည့်ရှုပြီး ရယူပါ။',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: onSurface.withValues(alpha: 0.65),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: onSurface.withValues(alpha: 0.45),
+            ),
+          ],
+        ),
       ),
     );
   }

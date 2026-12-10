@@ -7,6 +7,7 @@ import 'firebase_options.dart';
 import 'package:quick_actions/quick_actions.dart';
 import 'main_navigation_screen.dart';
 import 'login_page.dart';
+import 'profile_page.dart';
 import 'language_selection_page.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
 
@@ -128,6 +129,19 @@ class _EasyBudgetState extends State<EasyBudget> {
             scaffoldBackgroundColor: const Color(0xFF121212),
             cardColor: const Color(0xFF1E1E1E),
           ),
+          onGenerateRoute: (settings) {
+            if (settings.name == '/main') {
+              return PageRouteBuilder(
+                pageBuilder: (_, _, _) => const MainNavigationScreen(),
+                transitionDuration: Duration.zero,
+                reverseTransitionDuration: Duration.zero,
+              );
+            }
+            if (settings.name == '/profile') {
+              return MaterialPageRoute(builder: (_) => const ProfilePage());
+            }
+            return null;
+          },
           home: const RootWrapper(),
         );
       },
