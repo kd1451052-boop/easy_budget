@@ -14,12 +14,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:fl_chart/fl_chart.dart';
 
 import 'transaction_provider.dart';
 import 'history.dart'; // Assuming your model is here
 import 'settings_provider.dart';
 import 'gamification_provider.dart';
+import 'report_provider.dart';
+import 'report_detail_page.dart';
 import 'streak_page.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
@@ -27,13 +28,6 @@ import 'auto_translator.dart';
 import 'widgets/callout_pie_chart.dart';
 
 enum FilterPeriod { year, month, week, today }
-
-// Holds aggregated income, expense, and computed netBalance for a single chart time bucket.
-class TimeBucketData {
-  double income = 0;
-  double expense = 0;
-  double get netBalance => income - expense;
-}
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -106,89 +100,16 @@ class _HomePageState extends State<HomePage> {
         return '${months[startOfWeek.month - 1]} ${startOfWeek.day} - ${months[endOfWeek.month - 1]} ${endOfWeek.day}';
       case FilterPeriod.today:
         if (_periodOffset == 0) return l10n.today;
-        final targetDate = DateTime(now.year, now.month, now.day + _periodOffset);
+        final targetDate = DateTime(
+          now.year,
+          now.month,
+          now.day + _periodOffset,
+        );
         if (targetDate.year != now.year) {
           return '${months[targetDate.month - 1]} ${targetDate.day}, ${targetDate.year}';
         }
         return '${months[targetDate.month - 1]} ${targetDate.day}';
     }
-  }
-
-  // Maps a bucket index to its X-axis label on the Income vs Expense chart ('0h'-'20h', 'Mon'-'Sun', 'W1'-'W5', or 'Jan'-'Dec').
-  String _getBucketLabel(int index, AppLocalizations l10n) {
-    final code = Localizations.localeOf(context).languageCode;
-    if (_selectedPeriod == FilterPeriod.today) {
-      final hour = (index * 4) % 24;
-      if (code == 'ja') return '$hour時';
-      if (code == 'my') return '$hourနာရီ';
-      return '${hour}h';
-    } else if (_selectedPeriod == FilterPeriod.week) {
-      const daysEn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-      const daysJa = ['月', '火', '水', '木', '金', '土', '日'];
-      const daysMy = ['တနင်္လာ', 'အင်္ဂါ', 'ဗုဒ္ဓဟူး', 'ကြာသပတေး', 'သောကြာ', 'စနေ', 'တနင်္ဂနွေ'];
-      if (code == 'ja') return daysJa[index % 7];
-      if (code == 'my') return daysMy[index % 7];
-      return daysEn[index % 7];
-    } else if (_selectedPeriod == FilterPeriod.month) {
-      if (code == 'ja') return '第${index + 1}週';
-      if (code == 'my') return 'အပတ် ${index + 1}';
-      return 'W${index + 1}';
-    } else {
-      final months = [
-        l10n.monthJan,
-        l10n.monthFeb,
-        l10n.monthMar,
-        l10n.monthApr,
-        l10n.monthMay,
-        l10n.monthJun,
-        l10n.monthJul,
-        l10n.monthAug,
-        l10n.monthSep,
-        l10n.monthOct,
-        l10n.monthNov,
-        l10n.monthDec,
-      ];
-      return months[index % 12];
-    }
-  }
-
-  // Groups filtered transactions into time buckets (6 4-hour blocks, 7 days, 5 weeks, or 12 months)
-  // and sums each bucket's income and expense for the combo BarChart + LineChart.
-  Map<int, TimeBucketData> _getComboChartBuckets(
-    List<AppTransaction> filteredTransactions,
-  ) {
-    Map<int, TimeBucketData> buckets = {};
-    int nBuckets = _selectedPeriod == FilterPeriod.today
-        ? 6
-        : (_selectedPeriod == FilterPeriod.week
-            ? 7
-            : (_selectedPeriod == FilterPeriod.month ? 5 : 12));
-
-    for (int i = 0; i < nBuckets; i++) {
-      buckets[i] = TimeBucketData();
-    }
-
-    for (var t in filteredTransactions) {
-      int bucketKey;
-      if (_selectedPeriod == FilterPeriod.today) {
-        bucketKey = (t.dateTime.hour ~/ 4).clamp(0, 5); // 0 to 5
-      } else if (_selectedPeriod == FilterPeriod.week) {
-        bucketKey = t.dateTime.weekday - 1; // 0 to 6
-      } else if (_selectedPeriod == FilterPeriod.month) {
-        bucketKey = (t.dateTime.day - 1) ~/ 7; // 0 to 4
-        if (bucketKey > 4) bucketKey = 4; // cap at 4 (Week 5)
-      } else {
-        bucketKey = t.dateTime.month - 1; // 0 to 11
-      }
-
-      if (t.type == TransactionType.income) {
-        buckets[bucketKey]!.income += t.amount;
-      } else {
-        buckets[bucketKey]!.expense += t.amount;
-      }
-    }
-
-    return buckets;
   }
 
   // Filters all transactions to only those occurring within the active _selectedPeriod and _periodOffset.
@@ -212,7 +133,11 @@ class _HomePageState extends State<HomePage> {
         return !t.dateTime.isBefore(startOfWeek) &&
             t.dateTime.isBefore(endOfWeek);
       } else {
-        final targetDate = DateTime(now.year, now.month, now.day + _periodOffset);
+        final targetDate = DateTime(
+          now.year,
+          now.month,
+          now.day + _periodOffset,
+        );
         return t.dateTime.year == targetDate.year &&
             t.dateTime.month == targetDate.month &&
             t.dateTime.day == targetDate.day;
@@ -276,9 +201,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final currencySymbol = Provider.of<SettingsProvider>(
-      context,
-    ).currencySymbol;
+    final settings = Provider.of<SettingsProvider>(context);
+    final currencySymbol = settings.currencySymbol;
     return Scaffold(
       backgroundColor: Theme.of(
         context,
@@ -296,35 +220,6 @@ class _HomePageState extends State<HomePage> {
           }
           double filteredBalance = filteredIncome - filteredExpense;
 
-          final buckets = _getComboChartBuckets(filteredTransactions);
-          const double maxChartValue = 1e12;
-          double comboMaxY = 0;
-          double comboMinY = 0;
-          for (var bucket in buckets.values) {
-            final inc = bucket.income.isFinite
-                ? bucket.income.clamp(0.0, maxChartValue)
-                : 0.0;
-            final exp = bucket.expense.isFinite
-                ? bucket.expense.clamp(0.0, maxChartValue)
-                : 0.0;
-            final net = (inc - exp).clamp(-maxChartValue, maxChartValue);
-            if (inc > comboMaxY) comboMaxY = inc;
-            if (exp > comboMaxY) comboMaxY = exp;
-            if (net > comboMaxY) comboMaxY = net;
-            if (net < comboMinY) comboMinY = net;
-          }
-          comboMaxY = (comboMaxY * 1.2).clamp(0.0, maxChartValue * 1.2);
-          if (comboMinY < 0) {
-            comboMinY = (comboMinY * 1.2).clamp(-maxChartValue * 1.2, 0.0);
-          }
-          if (!comboMaxY.isFinite || comboMaxY <= 0) comboMaxY = 100;
-          if (!comboMinY.isFinite || comboMinY > 0) comboMinY = 0;
-          if (comboMaxY <= comboMinY) comboMaxY = comboMinY + 100;
-          final safeHorizontalInterval = ((comboMaxY - comboMinY) / 4).clamp(
-            1.0,
-            maxChartValue,
-          );
-
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -339,6 +234,9 @@ class _HomePageState extends State<HomePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Auto-generated Month-End / Year-End Usage Report Notification Banner
+                      _buildReportNotificationBanner(settings),
+
                       // Active Saving Goals Section (placed between Income & Expense and Expense Analytics)
                       _buildActiveSavingGoalsSection(provider, currencySymbol),
 
@@ -396,172 +294,7 @@ class _HomePageState extends State<HomePage> {
 
                       // Warnings Section
                       _buildWarnings(provider, currencySymbol),
-
-                      // Income & Expense Comparison Section (Bar Chart)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                        child: Text(
-                          AppLocalizations.of(context)!.incomeVsExpense,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Container(
-                          height: 220,
-                          margin: const EdgeInsets.only(
-                            bottom: 100,
-                          ), // To make room for FAB
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(24),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Stack(
-                            children: [
-                              BarChart(
-                                BarChartData(
-                                  alignment: BarChartAlignment.spaceAround,
-                                  maxY: comboMaxY,
-                                  minY: comboMinY,
-                                  barTouchData: BarTouchData(enabled: false),
-                                  titlesData: FlTitlesData(
-                                    show: true,
-                                    bottomTitles: AxisTitles(
-                                      sideTitles: SideTitles(
-                                        showTitles: true,
-                                        getTitlesWidget: (value, meta) {
-                                          return Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 8.0,
-                                            ),
-                                            child: Text(
-                                              _getBucketLabel(
-                                                value.toInt(),
-                                                AppLocalizations.of(context)!,
-                                              ),
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 10,
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    leftTitles: const AxisTitles(
-                                      sideTitles: SideTitles(showTitles: false),
-                                    ),
-                                    topTitles: const AxisTitles(
-                                      sideTitles: SideTitles(showTitles: false),
-                                    ),
-                                    rightTitles: const AxisTitles(
-                                      sideTitles: SideTitles(showTitles: false),
-                                    ),
-                                  ),
-                                  gridData: FlGridData(
-                                    show: true,
-                                    drawVerticalLine: false,
-                                    horizontalInterval: safeHorizontalInterval,
-                                  ),
-                                  borderData: FlBorderData(show: false),
-                                  barGroups: buckets.entries.map((e) {
-                                    final inc = e.value.income.isFinite
-                                        ? e.value.income.clamp(
-                                            0.0,
-                                            maxChartValue,
-                                          )
-                                        : 0.0;
-                                    final exp = e.value.expense.isFinite
-                                        ? e.value.expense.clamp(
-                                            0.0,
-                                            maxChartValue,
-                                          )
-                                        : 0.0;
-                                    return BarChartGroupData(
-                                      x: e.key,
-                                      barRods: [
-                                        BarChartRodData(
-                                          toY: inc,
-                                          color: const Color(0xFF10B981),
-                                          width: 8,
-                                          borderRadius:
-                                              const BorderRadius.vertical(
-                                                top: Radius.circular(4),
-                                              ),
-                                        ),
-                                        BarChartRodData(
-                                          toY: exp,
-                                          color: const Color(0xFFEF4444),
-                                          width: 8,
-                                          borderRadius:
-                                              const BorderRadius.vertical(
-                                                top: Radius.circular(4),
-                                              ),
-                                        ),
-                                      ],
-                                    );
-                                  }).toList(),
-                                ),
-                              ),
-                              LineChart(
-                                LineChartData(
-                                  minX: -0.5,
-                                  maxX: buckets.length - 0.5,
-                                  minY: comboMinY,
-                                  maxY: comboMaxY,
-                                  titlesData: const FlTitlesData(show: false),
-                                  gridData: const FlGridData(show: false),
-                                  borderData: FlBorderData(show: false),
-                                  lineTouchData: LineTouchData(enabled: false),
-                                  lineBarsData: [
-                                    LineChartBarData(
-                                      spots: buckets.entries.map((e) {
-                                        final inc = e.value.income.isFinite
-                                            ? e.value.income.clamp(
-                                                0.0,
-                                                maxChartValue,
-                                              )
-                                            : 0.0;
-                                        final exp = e.value.expense.isFinite
-                                            ? e.value.expense.clamp(
-                                                0.0,
-                                                maxChartValue,
-                                              )
-                                            : 0.0;
-                                        return FlSpot(
-                                          e.key.toDouble(),
-                                          (inc - exp).clamp(
-                                            -maxChartValue,
-                                            maxChartValue,
-                                          ),
-                                        );
-                                      }).toList(),
-                                      color: const Color(
-                                        0xFF3B82F6,
-                                      ), // Blue line for net balance
-                                      isCurved: true,
-                                      barWidth: 3,
-                                      dotData: const FlDotData(show: true),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      const SizedBox(height: 100), // Room for bottom nav & FAB
                     ],
                   ),
                 ),
@@ -685,7 +418,10 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ],
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(20),
@@ -701,7 +437,10 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(width: 2),
                     Text(
                       _getPeriodLabel(),
-                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(width: 4),
                     const Icon(
@@ -728,9 +467,7 @@ class _HomePageState extends State<HomePage> {
               return Text(
                 '$sign${settings.currencySymbol}${settings.formatAmount(balance.abs())}',
                 style: TextStyle(
-                  color: balance >= 0
-                      ? Colors.greenAccent
-                      : Colors.redAccent,
+                  color: balance >= 0 ? Colors.greenAccent : Colors.redAccent,
                   fontSize: 40,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1021,11 +758,13 @@ class _HomePageState extends State<HomePage> {
           ...activeSavings.map((goal) {
             final rawSaved = provider.getSavedAmountForGoal(goal);
             final saved = rawSaved.isFinite ? rawSaved : 0.0;
-            final target =
-                (goal.amount.isFinite && goal.amount > 0) ? goal.amount : 0.0;
+            final target = (goal.amount.isFinite && goal.amount > 0)
+                ? goal.amount
+                : 0.0;
             final rawPercent = (target > 0) ? (saved / target) : 0.0;
-            final percent =
-                rawPercent.isFinite ? rawPercent.clamp(0.0, 1.0) : 0.0;
+            final percent = rawPercent.isFinite
+                ? rawPercent.clamp(0.0, 1.0)
+                : 0.0;
             final daysLeft = provider.getDynamicDaysLeftForGoal(goal);
             final extraDays = provider.getExtraDaysAddedFromBalance(goal);
             final isNegativeSaved = saved < 0;
@@ -1213,6 +952,204 @@ class _HomePageState extends State<HomePage> {
         color: Color(0xFF10B981),
         size: 30,
       ),
+    );
+  }
+
+  // Displays a notification banner on the Main/Home page whenever the app automatically
+  // generates a new Month-End or Year-End Usage Report.
+  Widget _buildReportNotificationBanner(SettingsProvider settings) {
+    return Consumer<ReportProvider>(
+      builder: (context, reportProvider, _) {
+        final unread = reportProvider.unreadAutoReports;
+        if (unread.isEmpty) return const SizedBox.shrink();
+
+        final symbol = settings.currencySymbol;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+          child: Column(
+            children: unread.map((report) {
+              final isYearly = report.periodType == ReportPeriodType.yearly;
+              final accentColor = isYearly
+                  ? const Color(0xFF9333EA)
+                  : _primaryIndigo;
+              final reportTitle = formatUsageReportTitle(context, report);
+              final headline = isYearly
+                  ? tr(
+                      context,
+                      'New Year-End Usage Report Ready!',
+                      '年末利用レポートが作成されました！',
+                      'နှစ်ကုန် အသုံးစရိတ် အစီရင်ခံစာ အသစ် ထွက်ရှိပါပြီ!',
+                    )
+                  : tr(
+                      context,
+                      'New Month-End Usage Report Ready!',
+                      '月末利用レポートが作成されました！',
+                      'လကုန် အသုံးစရိတ် အစီရင်ခံစာ အသစ် ထွက်ရှိပါပြီ!',
+                    );
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      accentColor.withValues(alpha: 0.14),
+                      accentColor.withValues(alpha: 0.05),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: accentColor.withValues(alpha: 0.4),
+                    width: 1.3,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: accentColor,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            isYearly
+                                ? Icons.auto_awesome_rounded
+                                : Icons.notifications_active_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accentColor,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      tr(context, 'NEW', '新着', 'အသစ်'),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    reportTitle,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: accentColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                headline,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                tr(
+                                  context,
+                                  'Income: $symbol${settings.formatAmount(report.totalIncome)}  •  Expense: $symbol${settings.formatAmount(report.totalExpense)}',
+                                  '収入: $symbol${settings.formatAmount(report.totalIncome)}  •  支出: $symbol${settings.formatAmount(report.totalExpense)}',
+                                  'ဝင်ငွေ: $symbol${settings.formatAmount(report.totalIncome)}  •  အသုံးစရိတ်: $symbol${settings.formatAmount(report.totalExpense)}',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: tr(context, 'Dismiss', '閉じる', 'ပိတ်မည်'),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 20,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurface.withValues(alpha: 0.55),
+                          ),
+                          onPressed: () => reportProvider.markAsRead(report.id),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accentColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          elevation: 0,
+                        ),
+                        onPressed: () {
+                          reportProvider.markAsRead(report.id);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ReportDetailPage(reportId: report.id),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.assessment_rounded, size: 18),
+                        label: Text(
+                          tr(
+                            context,
+                            'View Usage Report',
+                            '利用レポートを見る',
+                            'အသုံးစရိတ် အစီရင်ခံစာ ကြည့်မည်',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        );
+      },
     );
   }
 }

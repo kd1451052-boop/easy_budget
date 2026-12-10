@@ -410,8 +410,9 @@ class _SafeProductImageState extends State<SafeProductImage> {
               'Accept': 'image/*,*/*;q=0.8',
             },
           )
-          .timeout(const Duration(seconds: 4));
-      if (resp.statusCode == 200 && resp.bodyBytes.length > 64) {
+          .then<http.Response?>((r) => r)
+          .timeout(const Duration(seconds: 4), onTimeout: () => null);
+      if (resp != null && resp.statusCode == 200 && resp.bodyBytes.length > 64) {
         return resp.bodyBytes;
       }
     } catch (_) {}

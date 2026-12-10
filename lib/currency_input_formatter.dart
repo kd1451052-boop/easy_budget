@@ -25,7 +25,10 @@ class CurrencyInputFormatter extends TextInputFormatter {
     String decimalPart = parts.length > 1 ? parts[1] : '';
 
     if (integerPart.isNotEmpty) {
-      final value = int.parse(integerPart);
+      final value = int.tryParse(integerPart);
+      if (value == null) {
+        return oldValue;
+      }
       final formatter = NumberFormat("#,##0", "en_US");
       integerPart = formatter.format(value);
     }

@@ -13,6 +13,7 @@ import 'package:easy_budget/l10n/app_localizations.dart';
 import 'transaction_provider.dart';
 import 'settings_provider.dart';
 import 'gamification_provider.dart';
+import 'report_provider.dart';
 import 'scanner.dart';
 
 void main() async {
@@ -30,7 +31,7 @@ void main() async {
           ),
           providerApple: AppleDebugProvider(),
         )
-        .timeout(const Duration(seconds: 3));
+        .timeout(const Duration(seconds: 3), onTimeout: () {});
   } catch (e) {
     debugPrint('AppCheck activate error: $e');
   }
@@ -40,7 +41,9 @@ void main() async {
   try {
     final rememberMe = SettingsProvider.prefs.getBool('rememberMe') ?? false;
     if (!rememberMe && FirebaseAuth.instance.currentUser != null) {
-      await FirebaseAuth.instance.signOut().timeout(const Duration(seconds: 2));
+      await FirebaseAuth.instance
+          .signOut()
+          .timeout(const Duration(seconds: 2), onTimeout: () {});
       await SettingsProvider.prefs.setBool('isGuestUser', false);
     } else if (FirebaseAuth.instance.currentUser == null) {
       await SettingsProvider.prefs.setBool('isGuestUser', false);
@@ -55,6 +58,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => TransactionProvider()),
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
         ChangeNotifierProvider(create: (_) => GamificationProvider()),
+        ChangeNotifierProvider(create: (_) => ReportProvider()),
       ],
       child: const EasyBudget(),
     ),

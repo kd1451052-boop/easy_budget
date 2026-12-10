@@ -511,9 +511,10 @@ extension _SavingProductSearchExt on _SavingPageState {
               'Accept-Language': 'ja,en-US;q=0.9,en;q=0.8',
             },
           )
-          .timeout(const Duration(seconds: 6));
+          .then<http.Response?>((r) => r)
+          .timeout(const Duration(seconds: 6), onTimeout: () => null);
 
-      if (resp.statusCode >= 200 && resp.statusCode < 400) {
+      if (resp != null && resp.statusCode >= 200 && resp.statusCode < 400) {
         final html = utf8.decode(resp.bodyBytes, allowMalformed: true);
 
         final titleMatch = RegExp(
@@ -777,8 +778,12 @@ extension _SavingProductSearchExt on _SavingPageState {
           );
           final resp = await http
               .get(url)
-              .timeout(const Duration(milliseconds: 1800));
-          if (resp.statusCode == 200) {
+              .then<http.Response?>((r) => r)
+              .timeout(
+                const Duration(milliseconds: 1800),
+                onTimeout: () => null,
+              );
+          if (resp != null && resp.statusCode == 200) {
             final data = jsonDecode(resp.body);
             final list = data['suggestions'] as List?;
             if (list != null) {
@@ -802,8 +807,12 @@ extension _SavingProductSearchExt on _SavingPageState {
           );
           final resp = await http
               .get(url)
-              .timeout(const Duration(milliseconds: 1800));
-          if (resp.statusCode == 200) {
+              .then<http.Response?>((r) => r)
+              .timeout(
+                const Duration(milliseconds: 1800),
+                onTimeout: () => null,
+              );
+          if (resp != null && resp.statusCode == 200) {
             final decoded = jsonDecode(resp.body);
             if (decoded is List && decoded.length > 1 && decoded[1] is List) {
               for (final s in decoded[1]) {
@@ -1017,8 +1026,9 @@ extension _SavingProductSearchExt on _SavingPageState {
                   'Mozilla/5.0 (Linux; Android 14) EasyBudget/1.0 Mobile',
             },
           )
-          .timeout(const Duration(seconds: 3));
-      if (resp.statusCode == 200) {
+          .then<http.Response?>((r) => r)
+          .timeout(const Duration(seconds: 3), onTimeout: () => null);
+      if (resp != null && resp.statusCode == 200) {
         final data = jsonDecode(resp.body);
         final pages = data['query']?['pages'] as Map?;
         if (pages != null) {

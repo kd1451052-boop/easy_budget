@@ -57,6 +57,53 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
   }
 
+  // Builds calendar marker events for a given day (up to 4 dots):
+  // - Income (green) dots always appear first.
+  // - If a day has both income and expense transactions (even 1 of one and many of the other),
+  //   both green and red dots are guaranteed to appear on the calendar.
+  List<AppTransaction> _getCalendarMarkerEvents(List<AppTransaction> dayTx) {
+    if (dayTx.isEmpty) return const [];
+    const int maxMarkers = 4;
+    final incomes = dayTx
+        .where((t) => t.type == TransactionType.income)
+        .toList();
+    final expenses = dayTx
+        .where((t) => t.type == TransactionType.expense)
+        .toList();
+
+    if (incomes.isEmpty) return expenses.take(maxMarkers).toList();
+    if (expenses.isEmpty) return incomes.take(maxMarkers).toList();
+
+    final int reservedExpenseSlots = expenses.length == 1
+        ? 1
+        : (incomes.length == 1 ? maxMarkers - 1 : 2);
+    final int incomeCount = incomes.length.clamp(
+      1,
+      maxMarkers - reservedExpenseSlots,
+    );
+    final int expenseCount = expenses.length.clamp(
+      1,
+      maxMarkers - incomeCount,
+    );
+    return [
+      ...incomes.take(incomeCount),
+      ...expenses.take(expenseCount),
+    ];
+  }
+
+  // Sorts transactions so income history always appears first, then expenses,
+  // with newest transactions first within each type.
+  List<AppTransaction> _sortIncomeFirst(List<AppTransaction> list) {
+    final sorted = [...list];
+    sorted.sort((a, b) {
+      if (a.type != b.type) {
+        return a.type == TransactionType.income ? -1 : 1;
+      }
+      return b.dateTime.compareTo(a.dateTime);
+    });
+    return sorted;
+  }
+
   // Builds the Transaction History layout with the interactive calendar on top
   // and the month/selected-day transaction list below.
   @override
@@ -139,9 +186,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   null; // Show all transactions of the newly selected format (month / 2 weeks / week)
             });
           },
-          // eventLoader: Check provider for transactions on a specific day
+          // eventLoader: Income (green) markers always appear first, and both green & red dots
+          // are guaranteed to show whenever a day has both income and expense transactions.
           eventLoader: (day) {
-            return provider.getTransactionsForDate(day);
+            return _getCalendarMarkerEvents(
+              provider.getTransactionsForDate(day),
+            );
           },
           calendarStyle: const CalendarStyle(
             todayDecoration: BoxDecoration(
@@ -222,7 +272,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  // Returns all transactions whose date falls within the inclusive [start, end] date range.
+  // Returns all transactions whose date falls within the inclusive [start, end] date range,
+  // with income transactions always ordered first.
   List<AppTransaction> _getTransactionsInDateRange(
     List<AppTransaction> allTransactions,
     DateTime start,
@@ -230,12 +281,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
   ) {
     final startDay = DateTime(start.year, start.month, start.day);
     final endDay = DateTime(end.year, end.month, end.day, 23, 59, 59, 999);
-    return allTransactions
-        .where(
-          (t) =>
-              !t.dateTime.isBefore(startDay) && !t.dateTime.isAfter(endDay),
-        )
-        .toList();
+    return _sortIncomeFirst(
+      allTransactions
+          .where(
+            (t) =>
+                !t.dateTime.isBefore(startDay) && !t.dateTime.isAfter(endDay),
+          )
+          .toList(),
+    );
   }
 
   // Renders all transactions of the active calendar period (Month, 2 Weeks, or Week).

@@ -13,6 +13,7 @@ import 'package:confetti/confetti.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:provider/provider.dart';
 import 'gamification_provider.dart';
+import 'report_provider.dart';
 import 'update_notifier.dart';
 import 'auto_translator.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
@@ -62,8 +63,21 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _txProvider = Provider.of<TransactionProvider>(context, listen: false);
       _txProvider!.addListener(_onTransactionProviderChanged);
       _checkAndShowGoalReachedPopup();
+      _checkScheduledUsageReports();
       UpdateNotifier.checkAndShowWhatsNew(context);
     });
+  }
+
+  // Checks if Month-End or Year-End usage reports should be automatically generated.
+  void _checkScheduledUsageReports() {
+    if (!mounted || _txProvider == null) return;
+    final reportProvider = Provider.of<ReportProvider>(context, listen: false);
+    final settings = Provider.of<SettingsProvider>(context, listen: false);
+    reportProvider.checkAndGenerateScheduledReports(
+      transactions: _txProvider!.transactions,
+      budgets: _txProvider!.budgets,
+      settings: settings,
+    );
   }
 
   // Plays confetti and celebration audio when an achievement or saving goal is reached.
@@ -90,6 +104,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _checkAndShowGoalReachedPopup();
+      _checkScheduledUsageReports();
     });
   }
 
@@ -336,16 +351,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             showUnselectedLabels: false,
             elevation: 0,
             backgroundColor: Theme.of(context).cardColor,
-            items: const [
-              BottomNavigationBarItem(
+            items: [
+              const BottomNavigationBarItem(
                 icon: Icon(Icons.dashboard),
                 label: 'Home',
               ),
-              BottomNavigationBarItem(
+              const BottomNavigationBarItem(
                 icon: Icon(Icons.history),
                 label: 'History',
               ),
-              BottomNavigationBarItem(
+              const BottomNavigationBarItem(
                 icon: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Color(0xFF5442F5),
@@ -359,10 +374,33 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 label: 'Add',
               ),
               BottomNavigationBarItem(
-                icon: Icon(Icons.account_balance_wallet),
+                icon: Consumer<ReportProvider>(
+                  builder: (context, reportProvider, _) {
+                    final hasNew = reportProvider.hasUnreadAutoReports;
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Icon(Icons.account_balance_wallet),
+                        if (hasNew)
+                          Positioned(
+                            right: -3,
+                            top: -3,
+                            child: Container(
+                              width: 9,
+                              height: 9,
+                              decoration: const BoxDecoration(
+                                color: Colors.redAccent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
                 label: 'Budget',
               ),
-              BottomNavigationBarItem(
+              const BottomNavigationBarItem(
                 icon: Icon(Icons.settings),
                 label: 'Settings',
               ),

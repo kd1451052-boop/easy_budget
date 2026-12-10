@@ -56,28 +56,56 @@ class _SettingsPageState extends State<SettingsPage> {
           _buildProfileSection(),
           const SizedBox(height: 16),
           Consumer<GamificationProvider>(
-            builder: (context, gamification, _) => _buildSettingTile(
-              Icons.local_fire_department_rounded,
-              AppLocalizations.of(context)!.dailyStreak,
-              AppLocalizations.of(
-                context,
-              )!.streakDaysCount(gamification.currentStreak),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const StreakPage()),
-                );
-              },
-            ),
-          ),
-          _buildSettingTile(
-            Icons.emoji_events,
-            AppLocalizations.of(context)!.achievementsAndBadges,
-            null,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AchievementsPage()),
+            builder: (context, gamification, _) {
+              final unclaimedMilestones =
+                  gamification.unclaimedMilestoneRewardsCount;
+              final unclaimedAchievements =
+                  gamification.unclaimedAchievementRewardsCount;
+              return Column(
+                children: [
+                  _buildSettingTile(
+                    Icons.local_fire_department_rounded,
+                    AppLocalizations.of(context)!.dailyStreak,
+                    unclaimedMilestones > 0
+                        ? tr(
+                            context,
+                            '$unclaimedMilestones Reward',
+                            '報酬$unclaimedMilestones件',
+                            'ဆုလာဘ် $unclaimedMilestones ခု',
+                          )
+                        : AppLocalizations.of(
+                            context,
+                          )!.streakDaysCount(gamification.currentStreak),
+                    highlightTrailing: unclaimedMilestones > 0,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const StreakPage()),
+                      );
+                    },
+                  ),
+                  _buildSettingTile(
+                    Icons.emoji_events,
+                    AppLocalizations.of(context)!.achievementsAndBadges,
+                    unclaimedAchievements > 0
+                        ? tr(
+                            context,
+                            '$unclaimedAchievements to Claim',
+                            '未受取$unclaimedAchievements件',
+                            '$unclaimedAchievements ခု ရယူရန်',
+                          )
+                        : null,
+                    highlightTrailing: unclaimedAchievements > 0,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AchievementsPage(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               );
             },
           ),
@@ -580,6 +608,7 @@ class _SettingsPageState extends State<SettingsPage> {
     String title,
     String? trailing, {
     bool isDestructive = false,
+    bool highlightTrailing = false,
     VoidCallback? onTap,
   }) {
     return Padding(
@@ -608,7 +637,29 @@ class _SettingsPageState extends State<SettingsPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (trailing != null)
-                Text(trailing, style: TextStyle(color: Colors.grey.shade500)),
+                highlightTrailing
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          trailing,
+                          style: const TextStyle(
+                            color: Color(0xFF10B981),
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    : Text(
+                        trailing,
+                        style: TextStyle(color: Colors.grey.shade500),
+                      ),
               const SizedBox(width: 8),
               Icon(Icons.chevron_right, color: Colors.grey.shade300),
             ],

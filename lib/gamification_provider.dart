@@ -7,11 +7,13 @@ class Achievement {
   final String description;
   final String rewardLabel;
   final String rewardFrameId;
+  final String rewardBadgeId;
   final IconData iconData;
   final int targetProgress;
   final Color accentColor;
   int currentProgress;
   bool isUnlocked;
+  bool isRewardClaimed;
 
   Achievement({
     required this.id,
@@ -19,18 +21,21 @@ class Achievement {
     this.description = '',
     this.rewardLabel = '',
     this.rewardFrameId = '',
+    this.rewardBadgeId = '',
     required this.iconData,
     required this.targetProgress,
     this.accentColor = const Color(0xFF6366F1),
     this.currentProgress = 0,
     this.isUnlocked = false,
+    this.isRewardClaimed = false,
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'currentProgress': currentProgress,
-        'isUnlocked': isUnlocked,
-      };
+    'id': id,
+    'currentProgress': currentProgress,
+    'isUnlocked': isUnlocked,
+    'isRewardClaimed': isRewardClaimed,
+  };
 }
 
 class StreakMilestone {
@@ -40,6 +45,8 @@ class StreakMilestone {
   final String subtitle;
   final String rewardLabel;
   final String rewardFrameId;
+  final String rewardBadgeId;
+  final int rewardStreakFreezes;
   final IconData icon;
   final Color accentColor;
   bool isRewardClaimed;
@@ -51,6 +58,8 @@ class StreakMilestone {
     required this.subtitle,
     required this.rewardLabel,
     this.rewardFrameId = '',
+    this.rewardBadgeId = '',
+    this.rewardStreakFreezes = 0,
     required this.icon,
     required this.accentColor,
     this.isRewardClaimed = false,
@@ -58,10 +67,15 @@ class StreakMilestone {
 }
 
 class GamificationProvider with ChangeNotifier {
+  static const Set<String> defaultUnlockedFrames = {'none', 'minimal', 'neon'};
+
   int _currentStreak = 0;
   int _longestStreak = 0;
   DateTime? _lastActiveDate;
   final Set<String> _activeDates = {};
+  final Set<String> _unlockedFrames = {...defaultUnlockedFrames};
+  final Set<String> _unlockedBadges = {};
+  int _streakFreezes = 0;
   Future<void>? _loadFuture;
 
   // ==========================================================================
@@ -78,6 +92,7 @@ class GamificationProvider with ChangeNotifier {
       description: 'Log your first transaction',
       rewardLabel: 'Bronze Starter Frame',
       rewardFrameId: 'bronze',
+      rewardBadgeId: 'badge_first_step',
       iconData: Icons.monetization_on,
       targetProgress: 1,
     ),
@@ -87,6 +102,7 @@ class GamificationProvider with ChangeNotifier {
       description: 'Scan 10 receipts with AI Scanner',
       rewardLabel: 'Silver Scanner Frame',
       rewardFrameId: 'silver',
+      rewardBadgeId: 'badge_receipt_master',
       iconData: Icons.receipt_long,
       targetProgress: 10,
     ),
@@ -96,6 +112,7 @@ class GamificationProvider with ChangeNotifier {
       description: 'Maintain a 7-day streak',
       rewardLabel: 'Golden Flame Frame',
       rewardFrameId: 'gold',
+      rewardBadgeId: 'badge_consistency_7',
       iconData: Icons.local_fire_department,
       targetProgress: 7,
     ),
@@ -112,8 +129,9 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 3,
       title: '3-Day Spark',
       subtitle: 'Build the daily budgeting habit',
-      rewardLabel: 'Spark Badge (Coming Soon)',
+      rewardLabel: 'Spark Badge & Bronze Frame',
       rewardFrameId: 'bronze',
+      rewardBadgeId: 'badge_spark_3',
       icon: Icons.bolt_rounded,
       accentColor: const Color(0xFFF59E0B),
     ),
@@ -122,8 +140,9 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 7,
       title: '1-Week Warrior',
       subtitle: 'Complete a full week of tracking',
-      rewardLabel: 'Golden Flame Frame (Coming Soon)',
+      rewardLabel: 'Golden Flame Frame',
       rewardFrameId: 'gold',
+      rewardBadgeId: 'badge_warrior_7',
       icon: Icons.local_fire_department_rounded,
       accentColor: const Color(0xFFFF6B00),
     ),
@@ -132,7 +151,9 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 14,
       title: '2-Week Consistency',
       subtitle: 'Two weeks of unstoppable momentum',
-      rewardLabel: '1x Streak Freeze (Coming Soon)',
+      rewardLabel: '1x Streak Freeze & Badge',
+      rewardBadgeId: 'badge_freeze_14',
+      rewardStreakFreezes: 1,
       icon: Icons.ac_unit_rounded,
       accentColor: const Color(0xFF3B82F6),
     ),
@@ -141,7 +162,9 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 30,
       title: '30-Day Master',
       subtitle: 'A full month of financial mindfulness',
-      rewardLabel: 'Emerald Crown (Coming Soon)',
+      rewardLabel: 'Emerald Crown Frame',
+      rewardFrameId: 'emerald',
+      rewardBadgeId: 'badge_emerald_30',
       icon: Icons.workspace_premium_rounded,
       accentColor: const Color(0xFF10B981),
     ),
@@ -150,7 +173,9 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 60,
       title: '60-Day Champion',
       subtitle: 'Two months of streak mastery',
-      rewardLabel: 'Diamond Theme (Coming Soon)',
+      rewardLabel: 'Diamond Aura Frame',
+      rewardFrameId: 'diamond',
+      rewardBadgeId: 'badge_diamond_60',
       icon: Icons.diamond_rounded,
       accentColor: const Color(0xFF8B5CF6),
     ),
@@ -159,7 +184,10 @@ class GamificationProvider with ChangeNotifier {
       targetDays: 100,
       title: '100-Day Legend',
       subtitle: 'Join the 100-Day Streak Society',
-      rewardLabel: 'Legendary Chest (Coming Soon)',
+      rewardLabel: 'Legendary Frame + 2x Streak Freeze',
+      rewardFrameId: 'legendary',
+      rewardBadgeId: 'badge_legend_100',
+      rewardStreakFreezes: 2,
       icon: Icons.emoji_events_rounded,
       accentColor: const Color(0xFFEC4899),
     ),
@@ -169,8 +197,20 @@ class GamificationProvider with ChangeNotifier {
   int get longestStreak => _longestStreak;
   DateTime? get lastActiveDate => _lastActiveDate;
   Set<String> get activeDates => Set.unmodifiable(_activeDates);
+  Set<String> get unlockedFrames => Set.unmodifiable(_unlockedFrames);
+  Set<String> get unlockedBadges => Set.unmodifiable(_unlockedBadges);
+  int get streakFreezes => _streakFreezes;
   List<Achievement> get achievements => _achievements;
   List<StreakMilestone> get streakMilestones => _streakMilestones;
+
+  bool isFrameUnlocked(String frameId) => _unlockedFrames.contains(frameId);
+
+  int get unclaimedAchievementRewardsCount =>
+      _achievements.where((a) => a.isUnlocked && !a.isRewardClaimed).length;
+
+  int get unclaimedMilestoneRewardsCount => _streakMilestones
+      .where((m) => _currentStreak >= m.targetDays && !m.isRewardClaimed)
+      .length;
 
   // Function to call when we want to trigger confetti
   Function()? onAchievementUnlocked;
@@ -228,12 +268,54 @@ class GamificationProvider with ChangeNotifier {
           prefs.getInt('ach_prog_${achievement.id}') ?? 0;
       achievement.isUnlocked =
           prefs.getBool('ach_unlocked_${achievement.id}') ?? false;
+      achievement.isRewardClaimed =
+          prefs.getBool('ach_claimed_${achievement.id}') ?? false;
     }
 
-    // TODO(reward-system): Load claimed status for each streak milestone reward
+    // Load claimed status for each streak milestone reward
     for (var milestone in _streakMilestones) {
       milestone.isRewardClaimed =
           prefs.getBool('streak_reward_claimed_${milestone.id}') ?? false;
+    }
+
+    // Load reward inventory (unlocked frames, badges, streak freezes)
+    final savedFrames = prefs.getStringList('unlockedProfileFrames') ?? const [];
+    _unlockedFrames
+      ..clear()
+      ..addAll(defaultUnlockedFrames)
+      ..addAll(savedFrames);
+
+    final savedBadges = prefs.getStringList('unlockedRewardBadges') ?? const [];
+    _unlockedBadges
+      ..clear()
+      ..addAll(savedBadges);
+
+    _streakFreezes = prefs.getInt('streakFreezes') ?? 0;
+
+    // Preserve any already-equipped frame or already-claimed rewards for existing users
+    final equippedFrame = prefs.getString('profileFrame');
+    if (equippedFrame != null && equippedFrame.isNotEmpty) {
+      _unlockedFrames.add(equippedFrame);
+    }
+    for (final ach in _achievements) {
+      if (ach.isRewardClaimed) {
+        if (ach.rewardFrameId.isNotEmpty) {
+          _unlockedFrames.add(ach.rewardFrameId);
+        }
+        if (ach.rewardBadgeId.isNotEmpty) {
+          _unlockedBadges.add(ach.rewardBadgeId);
+        }
+      }
+    }
+    for (final milestone in _streakMilestones) {
+      if (milestone.isRewardClaimed) {
+        if (milestone.rewardFrameId.isNotEmpty) {
+          _unlockedFrames.add(milestone.rewardFrameId);
+        }
+        if (milestone.rewardBadgeId.isNotEmpty) {
+          _unlockedBadges.add(milestone.rewardBadgeId);
+        }
+      }
     }
 
     notifyListeners();
@@ -261,15 +343,28 @@ class GamificationProvider with ChangeNotifier {
         'ach_unlocked_${achievement.id}',
         achievement.isUnlocked,
       );
+      await prefs.setBool(
+        'ach_claimed_${achievement.id}',
+        achievement.isRewardClaimed,
+      );
     }
 
-    // TODO(reward-system): Persist claimed milestone rewards in SharedPreferences/Firestore
     for (var milestone in _streakMilestones) {
       await prefs.setBool(
         'streak_reward_claimed_${milestone.id}',
         milestone.isRewardClaimed,
       );
     }
+
+    await prefs.setStringList(
+      'unlockedProfileFrames',
+      _unlockedFrames.toList(),
+    );
+    await prefs.setStringList(
+      'unlockedRewardBadges',
+      _unlockedBadges.toList(),
+    );
+    await prefs.setInt('streakFreezes', _streakFreezes);
   }
 
   Future<void> checkAppOpened() async {
@@ -317,6 +412,19 @@ class GamificationProvider with ChangeNotifier {
       _checkStreakAchievements();
       await _saveData();
       notifyListeners();
+    } else if (difference == 2 && _streakFreezes > 0) {
+      // Missed exactly 1 day, but user has a Streak Freeze -> protect and continue streak
+      _streakFreezes--;
+      final missedDay = today.subtract(const Duration(days: 1));
+      _activeDates.add(_formatDateKey(missedDay));
+      _currentStreak++;
+      if (_currentStreak > _longestStreak) {
+        _longestStreak = _currentStreak;
+      }
+      _lastActiveDate = today;
+      _checkStreakAchievements();
+      await _saveData();
+      notifyListeners();
     } else if (difference > 1 || difference < 0) {
       // Streak broken (or clock adjusted backwards)
       _currentStreak = 1;
@@ -345,21 +453,53 @@ class GamificationProvider with ChangeNotifier {
     }
   }
 
-  /// Placeholder for claiming a streak milestone reward.
-  /// TODO(reward-system): Implement reward granting logic here
-  /// (e.g., add coins/gems, grant a Streak Freeze item, or unlock profile cosmetics).
-  Future<void> claimMilestoneReward(String milestoneId) async {
-    final index = _streakMilestones.indexWhere((m) => m.id == milestoneId);
-    if (index == -1) return;
-    final milestone = _streakMilestones[index];
-    if (_currentStreak < milestone.targetDays || milestone.isRewardClaimed) {
-      return;
+  /// Claims an unlocked achievement's reward and grants its frame & badge to the
+  /// user's profile inventory so the new frame becomes selectable on ProfilePage.
+  Future<bool> claimAchievementReward(String achievementId) async {
+    final index = _achievements.indexWhere((a) => a.id == achievementId);
+    if (index == -1) return false;
+    final ach = _achievements[index];
+    if (!ach.isUnlocked || ach.isRewardClaimed) return false;
+
+    ach.isRewardClaimed = true;
+    if (ach.rewardFrameId.isNotEmpty) {
+      _unlockedFrames.add(ach.rewardFrameId);
+    }
+    if (ach.rewardBadgeId.isNotEmpty) {
+      _unlockedBadges.add(ach.rewardBadgeId);
     }
 
-    // TODO(reward-system): Grant actual reward items to user inventory / profile here.
-    milestone.isRewardClaimed = true;
     await _saveData();
     notifyListeners();
+    onAchievementUnlocked?.call();
+    return true;
+  }
+
+  /// Claims a reached streak milestone reward and grants actual reward items
+  /// (profile frames, badges, and Streak Freezes) to the user's inventory / profile.
+  Future<bool> claimMilestoneReward(String milestoneId) async {
+    final index = _streakMilestones.indexWhere((m) => m.id == milestoneId);
+    if (index == -1) return false;
+    final milestone = _streakMilestones[index];
+    if (_currentStreak < milestone.targetDays || milestone.isRewardClaimed) {
+      return false;
+    }
+
+    milestone.isRewardClaimed = true;
+    if (milestone.rewardFrameId.isNotEmpty) {
+      _unlockedFrames.add(milestone.rewardFrameId);
+    }
+    if (milestone.rewardBadgeId.isNotEmpty) {
+      _unlockedBadges.add(milestone.rewardBadgeId);
+    }
+    if (milestone.rewardStreakFreezes > 0) {
+      _streakFreezes += milestone.rewardStreakFreezes;
+    }
+
+    await _saveData();
+    notifyListeners();
+    onAchievementUnlocked?.call();
+    return true;
   }
 
   void _unlockAchievement(Achievement achievement) {

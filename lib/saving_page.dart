@@ -16,6 +16,7 @@ import 'store_api_service.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
 import 'auto_translator.dart';
 import 'services/app_check_http_client.dart';
+import 'widgets/marquee_text_field.dart';
 
 part 'saving_product_search.dart';
 part 'saving_plan_advisor.dart';
@@ -588,29 +589,27 @@ class _SavingPageState extends State<SavingPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextField(
+                  MarqueeTextField(
                     controller: _initialSavingController,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     inputFormatters: [CurrencyInputFormatter()],
-                    decoration: InputDecoration(
-                      labelText: tr(
-                        context,
-                        'Initial Saving Amount (Optional • Default: 0)',
-                        '初期貯金額（任意 • デフォルト: 0）',
-                        'ကနဦး စုဆောင်းထားပြီးငွေ (ထည့်လိုက ထည့်ရန် • မထည့်ပါက 0)',
-                      ),
-                      hintText: '0',
-                      prefixText: '${settings.currencySymbol} ',
-                      prefixIcon: const Icon(
-                        Icons.savings_outlined,
-                        color: headerColor,
-                      ),
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                    labelText: tr(
+                      context,
+                      'Initial Saving Amount (Optional • Default: 0)',
+                      '初期貯金額（任意 • デフォルト: 0）',
+                      'ကနဦး စုဆောင်းထားပြီးငွေ (ထည့်လိုက ထည့်ရန် • မထည့်ပါက 0)',
+                    ),
+                    hintText: '0',
+                    prefixText: '${settings.currencySymbol} ',
+                    prefixIcon: const Icon(
+                      Icons.savings_outlined,
+                      color: headerColor,
+                    ),
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -755,152 +754,37 @@ class _SavingPageState extends State<SavingPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _searchController,
-                            textInputAction: TextInputAction.search,
-                            onChanged: _onSearchQueryChanged,
-                            onSubmitted: (_) => _searchProductsWithAi(),
-                            decoration: InputDecoration(
-                              hintText: tr(
-                                context,
-                                'Search item (e.g. Apple MacBook, PS5)...',
-                                '商品を検索（例: Apple MacBook, PS5）...',
-                                'ပစ္စည်းရှာရန် (ဥပမာ - Apple MacBook, PS5)...',
-                              ),
-                              prefixIcon: const Icon(Icons.search),
-                              suffixIcon: _searchController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        _onSearchQueryChanged('');
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: Theme.of(context).cardColor,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        ElevatedButton(
-                          onPressed: _isSearchingProducts
-                              ? null
-                              : _searchProductsWithAi,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: headerColor,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: _isSearchingProducts
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(tr(context, 'Search', '検索', 'ရှာမည်')),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    // EXACT PRODUCT URL LINK INPUT (Amazon, Rakuten, Yahoo!, etc. - Exact Price, No AI Estimate)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _productUrlController,
-                            textInputAction: TextInputAction.go,
-                            onSubmitted: (_) => _fetchExactProductFromUrl(),
-                            decoration: InputDecoration(
-                              hintText: tr(
-                                context,
-                                'Or paste exact product link (Amazon, Rakuten...) for exact price',
-                                'または商品リンク（Amazon・楽天など）を貼り付けて正確な価格を取得',
-                                'သို့မဟုတ် ပစ္စည်းလင့်ခ် (Amazon, Rakuten...) ထည့်၍ ဈေးနှုန်းအတိအကျ ရှာရန်',
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.add_link_rounded,
-                                color: headerColor,
-                              ),
-                              suffixIcon: _productUrlController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18),
-                                      onPressed: () {
-                                        setState(() {
-                                          _productUrlController.clear();
-                                        });
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: Theme.of(context).cardColor,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 11,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        ElevatedButton(
-                          onPressed: _isFetchingUrlProduct
-                              ? null
-                              : () => _fetchExactProductFromUrl(),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF3B82F6),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: _isFetchingUrlProduct
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  tr(
-                                    context,
-                                    'Exact Price',
-                                    '正確価格',
-                                    'ဈေးအတိအကျ',
-                                  ),
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                        ),
-                      ],
+                    MarqueeTextField(
+                      controller: _searchController,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _onSearchQueryChanged,
+                      onSubmitted: (_) => _searchProductsWithAi(),
+                      hintText: tr(
+                        context,
+                        'Search item (e.g. Apple MacBook, PS5)...',
+                        '商品を検索（例: Apple MacBook, PS5）...',
+                        'ပစ္စည်းရှာရန် (ဥပမာ - Apple MacBook, PS5)...',
+                      ),
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                _onSearchQueryChanged('');
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: Theme.of(context).cardColor,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
 
                     // AUTO-FILL SUGGESTION DROPDOWN LIST
@@ -966,6 +850,113 @@ class _SavingPageState extends State<SavingPage> {
                         ),
                       ),
                     ],
+
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _isSearchingProducts
+                            ? null
+                            : _searchProductsWithAi,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: headerColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: _isSearchingProducts
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.search_rounded, size: 18),
+                        label: Text(
+                          tr(context, 'Search', '検索', 'ရှာမည်'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+                    // EXACT PRODUCT URL LINK INPUT (Amazon, Rakuten, Yahoo!, etc. - Exact Price, No AI Estimate)
+                    MarqueeTextField(
+                      controller: _productUrlController,
+                      textInputAction: TextInputAction.go,
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _fetchExactProductFromUrl(),
+                      hintText: tr(
+                        context,
+                        'Or paste exact product link (Amazon, Rakuten...) for exact price',
+                        'または商品リンク（Amazon・楽天など）を貼り付けて正確な価格を取得',
+                        'သို့မဟုတ် ပစ္စည်းလင့်ခ် (Amazon, Rakuten...) ထည့်၍ ဈေးနှုန်းအတိအကျ ရှာရန်',
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.add_link_rounded,
+                        color: headerColor,
+                      ),
+                      suffixIcon: _productUrlController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                setState(() {
+                                  _productUrlController.clear();
+                                });
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: Theme.of(context).cardColor,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _isFetchingUrlProduct
+                            ? null
+                            : () => _fetchExactProductFromUrl(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF3B82F6),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: _isFetchingUrlProduct
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.link_rounded, size: 18),
+                        label: Text(
+                          tr(
+                            context,
+                            'Get Exact Price from Link',
+                            'リンクから正確な価格を取得',
+                            'လင့်ခ်မှ ဈေးနှုန်းအတိအကျ ရှာမည်',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1335,104 +1326,94 @@ class _SavingPageState extends State<SavingPage> {
                     const SizedBox(height: 14),
 
                     // Item Name
-                    TextField(
+                    MarqueeTextField(
                       controller: _manualNameController,
-                      decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.goalName,
-                        hintText: tr(
-                          context,
-                          'e.g. Custom Gaming PC, Trip to Kyoto, Guitar',
-                          '例: ゲーミングPC、京都旅行、ギター',
-                          'ဥပမာ - Gaming PC, ခရီးစဉ်, ဂစ်တာ',
-                        ),
-                        prefixIcon: const Icon(Icons.shopping_bag_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                      labelText: AppLocalizations.of(context)!.goalName,
+                      hintText: tr(
+                        context,
+                        'e.g. Custom Gaming PC, Trip to Kyoto, Guitar',
+                        '例: ゲーミングPC、京都旅行、ギター',
+                        'ဥပမာ - Gaming PC, ခရီးစဉ်, ဂစ်တာ',
+                      ),
+                      prefixIcon: const Icon(Icons.shopping_bag_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     const SizedBox(height: 14),
 
                     // Target Price
-                    TextField(
+                    MarqueeTextField(
                       controller: _manualPriceController,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                       inputFormatters: [CurrencyInputFormatter()],
-                      decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.targetAmount,
-                        prefixText: '${settings.currencySymbol} ',
-                        prefixIcon: const Icon(Icons.payments_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                      labelText: AppLocalizations.of(context)!.targetAmount,
+                      prefixText: '${settings.currencySymbol} ',
+                      prefixIcon: const Icon(Icons.payments_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     const SizedBox(height: 14),
 
                     // Custom Daily Saving Amount (Manual Mode)
-                    TextField(
+                    MarqueeTextField(
                       controller: _manualDailySavingController,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                       inputFormatters: [CurrencyInputFormatter()],
-                      decoration: InputDecoration(
-                        labelText: tr(
-                          context,
-                          'Daily Saving Amount (Choose your own daily pace)',
-                          '1日あたりの貯金額（自分で設定可能）',
-                          'နေ့စဉ် စုဆောင်းမည့်ပမာဏ (စိတ်ကြိုက် သတ်မှတ်ရန်)',
-                        ),
-                        hintText: tr(
-                          context,
-                          'e.g. 500 (or use AI suggestions below)',
-                          '例: 500（または下のAI提案を使用）',
-                          'ဥပမာ - 500 (သို့မဟုတ် အောက်ပါ AI အကြံပြုချက်ကို သုံးပါ)',
-                        ),
-                        prefixText: '${settings.currencySymbol} ',
-                        prefixIcon: const Icon(Icons.today_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                      labelText: tr(
+                        context,
+                        'Daily Saving Amount (Choose your own daily pace)',
+                        '1日あたりの貯金額（自分で設定可能）',
+                        'နေ့စဉ် စုဆောင်းမည့်ပမာဏ (စိတ်ကြိုက် သတ်မှတ်ရန်)',
+                      ),
+                      hintText: tr(
+                        context,
+                        'e.g. 500 (or use AI suggestions below)',
+                        '例: 500（または下のAI提案を使用）',
+                        'ဥပမာ - 500 (သို့မဟုတ် အောက်ပါ AI အကြံပြုချက်ကို သုံးပါ)',
+                      ),
+                      prefixText: '${settings.currencySymbol} ',
+                      prefixIcon: const Icon(Icons.today_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     const SizedBox(height: 14),
 
                     // Store / Brand / Source (Optional)
-                    TextField(
+                    MarqueeTextField(
                       controller: _manualStoreController,
-                      decoration: InputDecoration(
-                        labelText: tr(
-                          context,
-                          'Store or Source (Optional)',
-                          '店舗・ブランド（任意）',
-                          'ဆိုင် သို့မဟုတ် အရင်းအမြစ် (ထည့်လိုက ထည့်ရန်)',
-                        ),
-                        hintText: tr(
-                          context,
-                          'e.g. Apple Store, Amazon, Local Shop',
-                          '例: Apple Store、Amazon、近所のお店',
-                          'ဥပမာ - Apple Store, Amazon, ပြည်တွင်းဆိုင်',
-                        ),
-                        prefixIcon: const Icon(Icons.storefront_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                      labelText: tr(
+                        context,
+                        'Store or Source (Optional)',
+                        '店舗・ブランド（任意）',
+                        'ဆိုင် သို့မဟုတ် အရင်းအမြစ် (ထည့်လိုက ထည့်ရန်)',
+                      ),
+                      hintText: tr(
+                        context,
+                        'e.g. Apple Store, Amazon, Local Shop',
+                        '例: Apple Store、Amazon、近所のお店',
+                        'ဥပမာ - Apple Store, Amazon, ပြည်တွင်းဆိုင်',
+                      ),
+                      prefixIcon: const Icon(Icons.storefront_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     const SizedBox(height: 14),
 
                     // Optional Note
-                    TextField(
+                    MarqueeTextField(
                       controller: _manualNoteController,
-                      decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.note,
-                        prefixIcon: const Icon(Icons.notes_rounded),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                      labelText: AppLocalizations.of(context)!.note,
+                      prefixIcon: const Icon(Icons.notes_rounded),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     const SizedBox(height: 16),

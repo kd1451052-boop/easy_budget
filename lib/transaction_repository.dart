@@ -73,7 +73,10 @@ class TransactionRepository {
   Future<void> update(AppTransaction transaction) async {
     final userDoc = _userDoc;
     if (userDoc == null) return;
-    await userDoc.collection(transactionsCol).doc(transaction.id).update(transaction.toMap());
+    await userDoc
+        .collection(transactionsCol)
+        .doc(transaction.id)
+        .set(transaction.toMap(), SetOptions(merge: true));
   }
 
   Future<void> delete(AppTransaction transaction) async {

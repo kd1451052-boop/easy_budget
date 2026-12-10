@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_ai/firebase_ai.dart';
-import 'package:firebase_app_check/firebase_app_check.dart';
 
 import 'settings_provider.dart';
 import 'transaction_provider.dart';
@@ -69,31 +68,26 @@ class Scanner extends StatefulWidget {
   State<Scanner> createState() => _ScannerState();
 }
 
-class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
+class _ScannerState extends State<Scanner> {
   bool _isScanning = false;
   final ImagePicker _picker = ImagePicker();
   bool _initialPickDone = false;
+  Future<String?>? _warmTokenFuture;
+  String? _scanErrorMessage;
+  ImageSource _lastSource = ImageSource.camera;
 
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
+    // Pre-warm App Check token while the camera/gallery picker is open so it is
+    // ready immediately after the user captures or picks a receipt.
+    _warmTokenFuture = AppCheckHttpClient.getWarmToken();
 
     if (widget.initialSource != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _scanReceipt(widget.initialSource!);
       });
     }
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
   }
 
   static const List<String> _builtInExpenseCategories = [
@@ -232,12 +226,53 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
     }
   }
 
+  static final List<String> _iconKeys = List.unmodifiable(_iconMap.keys);
+
+  // Strict OpenAPI response schema so Gemini decodes valid JSON faster and
+  // deterministically without wasting output tokens on markdown formatting.
+  static final Schema _receiptResponseSchema = Schema.object(
+    properties: {
+      'merchant': Schema.string(),
+      'date': Schema.string(description: 'yyyy-MM-dd'),
+      'total': Schema.number(),
+      'currency': Schema.string(
+        description: '3-letter ISO currency code such as JPY, USD, MMK, EUR',
+      ),
+      'majorityCategory': Schema.string(),
+      'majorityIcon': Schema.enumString(enumValues: _iconKeys),
+      'note': Schema.string(nullable: true),
+      'items': Schema.array(
+        items: Schema.object(
+          properties: {
+            'name': Schema.string(),
+            'price': Schema.number(),
+            'category': Schema.string(),
+            'icon': Schema.enumString(enumValues: _iconKeys),
+          },
+          propertyOrdering: ['name', 'price', 'category', 'icon'],
+        ),
+      ),
+    },
+    optionalProperties: ['note'],
+    propertyOrdering: [
+      'merchant',
+      'date',
+      'total',
+      'currency',
+      'majorityCategory',
+      'majorityIcon',
+      'note',
+      'items',
+    ],
+  );
+
   Future<void> _scanReceipt(ImageSource source) async {
+    _lastSource = source;
     final XFile? image = await _picker.pickImage(
       source: source,
       maxWidth: 800,
       maxHeight: 800,
-      imageQuality: 30,
+      imageQuality: 45,
     );
     if (image == null) {
       if (widget.initialSource != null && !_initialPickDone) {
@@ -249,7 +284,10 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
     _initialPickDone = true;
     if (!mounted) return;
 
-    setState(() => _isScanning = true);
+    setState(() {
+      _isScanning = true;
+      _scanErrorMessage = null;
+    });
 
     try {
       final settings = Provider.of<SettingsProvider>(context, listen: false);
@@ -258,15 +296,14 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
         ...settings.customExpenseCategories.keys,
       ];
 
-      String? dbgToken;
-      try {
-        // Use standard reusable cached token (valid for the full 1-hour TTL)
-        dbgToken = await FirebaseAppCheck.instance.getToken(false);
-      } catch (err) {
-        debugPrint('DBG_APPCHECK_TOKEN_ERROR: $err');
-      }
+      // Resolve pre-warmed App Check token and read image bytes concurrently.
+      final tokenFuture = _warmTokenFuture ?? AppCheckHttpClient.getWarmToken();
+      _warmTokenFuture = null;
+      final bytesFuture = image.readAsBytes();
+      final bytes = await bytesFuture;
+      final dbgToken = await tokenFuture;
+
       final googleAI = FirebaseAI.googleAI(useLimitedUseAppCheckTokens: false);
-      final bytes = await image.readAsBytes();
 
       final targetLanguage = settings.selectedLanguage == 'Japanese'
           ? 'Japanese'
@@ -276,54 +313,84 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
                 : 'English');
 
       final prompt = TextPart(
-        'Analyze this receipt image and return ONLY valid JSON in this exact format: '
-        '{"merchant":"name","date":"yyyy-MM-dd","total":12.34,"currency":"JPY",'
-        '"majorityCategory":"Food","majorityIcon":"fastfood","note":"optional note",'
-        '"items":[{"name":"item","price":1.23,"category":"Food","icon":"fastfood"}]}. '
-        'Rules for "category" on each item and "majorityCategory": '
-        '1. Choose from existing categories when appropriate: ${availableCategories.join(", ")}. '
-        '2. Food/groceries/drinks/restaurants MUST use "Food". '
-        '3. If an item clearly belongs to a distinct category not in the list (e.g. "Clothes", "Medical", "Electronics", "Pets", "Coffee", "Entertainment"), '
-        'create a short 1-word TitleCase category name (like "Clothes") so we can add it as a custom category. '
-        '4. For "icon" and "majorityIcon", pick the closest match from: '
-        '${_iconMap.keys.join(", ")}. '
-        '5. IMPORTANT LANGUAGE RULE: The app language is currently set to $targetLanguage. '
-        'Write the "merchant" name, every item "name", and any "note" translated into natural $targetLanguage '
-        '(if $targetLanguage is English and the receipt is printed in Japanese or Burmese, translate all item names and merchant into clear English; '
-        'if $targetLanguage is Japanese, write them in Japanese; if $targetLanguage is Burmese (Myanmar Unicode), write them in Burmese).',
+        'Extract receipt data as JSON. If multiple receipts appear, merge merchants with " & ", sum totals, and include all items.\n'
+        'Categories: prefer [${availableCategories.join(", ")}]; food/groceries/drinks/restaurants MUST be "Food"; '
+        'otherwise create a short 1-word TitleCase category (e.g. Clothes, Medical, Electronics, Pets, Coffee, Entertainment).\n'
+        'Language: translate merchant, every item name, and note into natural $targetLanguage.',
       );
       final imagePart = InlineDataPart('image/jpeg', bytes);
 
-      // Use 'gemini-flash-latest' (auto-updated alias) with 'gemini-3.8-flash' fallback
-      // so future model retirements don't break receipt scanning.
-      const candidateModels = ['gemini-flash-latest', 'gemini-3.8-flash'];
+      // Prioritize Gemini 3.5 Flash-Lite with ThinkingLevel.minimal to eliminate
+      // multi-second hidden reasoning latency while preserving multimodal OCR &
+      // translation quality, with gemini-flash-latest fallbacks.
+      final candidateModels = <(String, ThinkingConfig?)>[
+        (
+          'gemini-3.5-flash-lite',
+          ThinkingConfig.withThinkingLevel(ThinkingLevel.minimal),
+        ),
+        (
+          'gemini-flash-latest',
+          ThinkingConfig.withThinkingLevel(ThinkingLevel.minimal),
+        ),
+        ('gemini-flash-latest', null),
+      ];
+      final sharedHttpClient = AppCheckHttpClient(
+        overrideAppCheckToken: dbgToken,
+        debugLabel: 'Scanner',
+      );
+
       GenerateContentResponse? response;
       Object? lastError;
-      for (final modelName in candidateModels) {
+      bool retriedAfterDnsError = false;
+      for (int i = 0; i < candidateModels.length; i++) {
+        final (modelName, thinkingConfig) = candidateModels[i];
         try {
           final model = googleAI.generativeModel(
             model: modelName,
             generationConfig: GenerationConfig(
               responseMimeType: 'application/json',
+              responseSchema: _receiptResponseSchema,
+              temperature: 0.1,
+              thinkingConfig: thinkingConfig,
             ),
-            httpClient: AppCheckHttpClient(
-              overrideAppCheckToken: dbgToken,
-              debugLabel: 'Scanner',
-            ),
+            httpClient: sharedHttpClient,
           );
-          response = await model.generateContent([
-            Content.multi([prompt, imagePart]),
-          ]);
-          break;
+          final candidateResp = await model
+              .generateContent([
+                Content.multi([prompt, imagePart]),
+              ])
+              .then<GenerateContentResponse?>((r) => r)
+              .timeout(const Duration(seconds: 25), onTimeout: () => null);
+          if (candidateResp != null) {
+            response = candidateResp;
+            break;
+          }
+          lastError = 'Request timed out';
         } catch (err) {
           lastError = err;
+          final errStr = err.toString();
           debugPrint(
             'Model $modelName failed, trying fallback if available: $err',
           );
+          // Retry once after a brief pause when Android is still restoring
+          // network/DNS immediately after returning from the Camera/Gallery UI.
+          if (!retriedAfterDnsError &&
+              (errStr.contains('SocketException') ||
+                  errStr.contains('Failed host lookup'))) {
+            retriedAfterDnsError = true;
+            await Future<void>.delayed(const Duration(milliseconds: 750));
+            i--;
+          }
         }
       }
       if (response == null) {
-        throw lastError ?? Exception('Failed to generate content');
+        if (!mounted) return;
+        final errText = _formatFriendlyScanError(context, lastError);
+        setState(() => _scanErrorMessage = errText);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(errText)));
+        return;
       }
 
       if (!mounted) return;
@@ -456,18 +523,39 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
     } catch (e, st) {
       debugPrint('Receipt scan failed: $e\n$st');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.errorScanningReceipt(e.toString()),
-          ),
-        ),
-      );
+      final errText = _formatFriendlyScanError(context, e);
+      setState(() => _scanErrorMessage = errText);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(errText)));
     } finally {
       if (mounted) {
         setState(() => _isScanning = false);
       }
     }
+  }
+
+  String _formatFriendlyScanError(BuildContext context, Object? error) {
+    final raw = error?.toString() ?? '';
+    if (raw.contains('SocketException') ||
+        raw.contains('Failed host lookup') ||
+        raw.contains('Network is unreachable')) {
+      return tr(
+        context,
+        'No internet connection. Please check your Wi-Fi or mobile data and try again.',
+        'インターネットに接続できません。Wi-Fiまたはモバイルデータを確認して再試行してください。',
+        'အင်တာနက် ချိတ်ဆက်၍ မရပါ။ Wi-Fi သို့မဟုတ် မိုဘိုင်းဒေတာ စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။',
+      );
+    }
+    if (raw.contains('timed out') || raw.contains('TimeoutException')) {
+      return tr(
+        context,
+        'Scanning took too long due to a slow connection. Please try again.',
+        '通信が遅いためタイムアウトしました。もう一度お試しください。',
+        'အင်တာနက်နှေးနေသဖြင့် အချိန်ကြာမြင့်သွားပါသည်။ ထပ်မံကြိုးစားပါ။',
+      );
+    }
+    return AppLocalizations.of(context)!.errorScanningReceipt(raw);
   }
 
   // Groups items by category to determine whether the receipt can be split into
@@ -694,12 +782,7 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
     final symbol = settings.currencySymbol;
 
     final now = DateTime.now();
-    DateTime parsedDate;
-    try {
-      parsedDate = DateTime.parse(dateString);
-    } catch (_) {
-      parsedDate = now;
-    }
+    final DateTime parsedDate = DateTime.tryParse(dateString) ?? now;
 
     // If the receipt has an older date (e.g. a sample receipt from 2020-10-18) or future date,
     // use today's date so the transaction appears immediately on HomePage and today's HistoryScreen,
@@ -734,6 +817,8 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
       int idx = 0;
       final allCategories = groups.keys.toList();
       double allocatedSoFar = 0.0;
+      final baseTimestamp = DateTime.now().millisecondsSinceEpoch;
+      final saveFutures = <Future<void>>[];
 
       for (final entry in groups.entries) {
         final category = entry.key;
@@ -782,7 +867,7 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
         );
 
         final transaction = AppTransaction(
-          id: '${DateTime.now().millisecondsSinceEpoch}_$idx',
+          id: '${baseTimestamp}_$idx',
           type: TransactionType.expense,
           category: category,
           description: descriptionBuffer.toString().trim(),
@@ -791,9 +876,10 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
           iconCodePoint: iconData.codePoint,
           iconColorValue: Colors.red.toARGB32(),
         );
-        await txProvider.addTransaction(transaction);
+        saveFutures.add(txProvider.addTransaction(transaction));
         idx++;
       }
+      await Future.wait(saveFutures);
     } else {
       // Single category OR mixed items without individual prices -> use majority category + note
       String chosenCategory = majorityCategory;
@@ -892,6 +978,11 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black87,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
       body: Center(
         child: _isScanning
             ? Column(
@@ -909,7 +1000,71 @@ class _ScannerState extends State<Scanner> with SingleTickerProviderStateMixin {
                   ),
                 ],
               )
-            : const SizedBox.shrink(),
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      _scanErrorMessage != null
+                          ? Icons.wifi_off_rounded
+                          : Icons.receipt_long_rounded,
+                      color: Colors.white70,
+                      size: 52,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _scanErrorMessage ??
+                          tr(
+                            context,
+                            'Ready to scan your receipt.',
+                            'レシートをスキャンする準備ができました。',
+                            'ဘောင်ချာ စကန်ဖတ်ရန် အသင့်ဖြစ်ပါပြီ။',
+                          ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white54),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(
+                            tr(context, 'Close', '閉じる', 'ပိတ်မည်'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF6366F1),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () => _scanReceipt(_lastSource),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(
+                            tr(context, 'Try Again', '再試行', 'ထပ်စမ်းမည်'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
       ),
     );
   }

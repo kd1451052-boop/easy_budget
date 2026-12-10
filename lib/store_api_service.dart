@@ -127,7 +127,15 @@ class StoreApiService {
               if (useOpenApi) 'Authorization': 'Bearer $cleanAccessKey',
             },
           )
-          .timeout(const Duration(seconds: 6));
+          .then<http.Response?>((r) => r)
+          .timeout(const Duration(seconds: 6), onTimeout: () => null);
+
+      if (response == null) {
+        return const StoreSearchResult(
+          items: [],
+          error: 'Rakuten API: Request timed out',
+        );
+      }
 
       if (response.statusCode != 200) {
         String detail = 'HTTP ${response.statusCode}';
@@ -242,7 +250,15 @@ class StoreApiService {
 
       final response = await http
           .get(uri, headers: const {'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 6));
+          .then<http.Response?>((r) => r)
+          .timeout(const Duration(seconds: 6), onTimeout: () => null);
+
+      if (response == null) {
+        return const StoreSearchResult(
+          items: [],
+          error: 'Yahoo! Shopping API: Request timed out',
+        );
+      }
 
       if (response.statusCode != 200) {
         String detail = 'HTTP ${response.statusCode}';

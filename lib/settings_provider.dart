@@ -155,9 +155,20 @@ class SettingsProvider extends ChangeNotifier {
   // --- Custom Categories ---
   Map<String, int> get customExpenseCategories {
     final String? jsonStr = prefs.getString('customExpenseCategories');
-    if (jsonStr == null) return {};
-    final Map<String, dynamic> decoded = jsonDecode(jsonStr);
-    return decoded.map((key, value) => MapEntry(key, value as int));
+    if (jsonStr == null || jsonStr.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is! Map) return {};
+      final result = <String, int>{};
+      decoded.forEach((key, value) {
+        if (value is num) {
+          result[key.toString()] = value.toInt();
+        }
+      });
+      return result;
+    } catch (_) {
+      return {};
+    }
   }
 
   void addCustomExpenseCategory(String name, int iconCodePoint) {
@@ -176,9 +187,20 @@ class SettingsProvider extends ChangeNotifier {
 
   Map<String, int> get customIncomeCategories {
     final String? jsonStr = prefs.getString('customIncomeCategories');
-    if (jsonStr == null) return {};
-    final Map<String, dynamic> decoded = jsonDecode(jsonStr);
-    return decoded.map((key, value) => MapEntry(key, value as int));
+    if (jsonStr == null || jsonStr.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is! Map) return {};
+      final result = <String, int>{};
+      decoded.forEach((key, value) {
+        if (value is num) {
+          result[key.toString()] = value.toInt();
+        }
+      });
+      return result;
+    } catch (_) {
+      return {};
+    }
   }
 
   void addCustomIncomeCategory(String name, int iconCodePoint) {

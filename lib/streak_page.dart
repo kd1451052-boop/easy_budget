@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:easy_budget/l10n/app_localizations.dart';
 import 'gamification_provider.dart';
+import 'settings_provider.dart';
+import 'guest_registration_dialog.dart';
+import 'profile_page.dart';
 import 'auto_translator.dart';
 
 // ============================================================================
@@ -131,44 +134,67 @@ class _StreakPageState extends State<StreakPage>
                         isDark: isDark,
                       ),
                       const SizedBox(height: 20),
-                      _buildStreakFreezeBanner(context, isDark),
+                      _buildStreakFreezeBanner(context, gamification, isDark),
                       const SizedBox(height: 24),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            tr(
-                              context,
-                              'Streak Goals & Rewards',
-                              '連続記録の目標と報酬',
-                              'ဆက်တိုက်မှတ်တမ်း ရည်မှန်းချက်နှင့် ဆုလာဘ်များ',
-                            ),
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface,
+                          Expanded(
+                            child: Text(
+                              tr(
+                                context,
+                                'Streak Goals & Rewards',
+                                '連続記録の目標と報酬',
+                                'ဆက်တိုက်မှတ်တမ်း ရည်မှန်းချက်နှင့် ဆုလာဘ်များ',
+                              ),
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFF6B00).withValues(alpha: 0.12),
+                              color:
+                                  gamification.unclaimedMilestoneRewardsCount >
+                                      0
+                                  ? const Color(
+                                      0xFF10B981,
+                                    ).withValues(alpha: 0.14)
+                                  : const Color(
+                                      0xFFFF6B00,
+                                    ).withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              tr(
-                                context,
-                                'Rewards Soon',
-                                '報酬は近日公開',
-                                'ဆုလာဘ်များ မကြာမီလာမည်',
-                              ),
-                              style: const TextStyle(
+                              gamification.unclaimedMilestoneRewardsCount > 0
+                                  ? tr(
+                                      context,
+                                      '${gamification.unclaimedMilestoneRewardsCount} Ready',
+                                      '${gamification.unclaimedMilestoneRewardsCount}件受取可',
+                                      '${gamification.unclaimedMilestoneRewardsCount} ခု ရယူရန်',
+                                    )
+                                  : tr(
+                                      context,
+                                      'Profile Rewards',
+                                      'プロフィール報酬',
+                                      'ပရိုဖိုင် ဆုလာဘ်များ',
+                                    ),
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFFFF6B00),
+                                color:
+                                    gamification
+                                            .unclaimedMilestoneRewardsCount >
+                                        0
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFFFF6B00),
                               ),
                             ),
                           ),
@@ -545,10 +571,14 @@ class _StreakPageState extends State<StreakPage>
     );
   }
 
-  /// Placeholder card for Duolingo-style "Streak Freeze" protection item.
-  /// TODO(reward-system): Allow users to earn or equip Streak Freezes from milestone
-  /// rewards so missing 1 day does not reset `_currentStreak`.
-  Widget _buildStreakFreezeBanner(BuildContext context, bool isDark) {
+  /// Displays the user's Streak Freeze inventory count and explains how
+  /// Streak Freezes automatically protect a streak when 1 day is missed.
+  Widget _buildStreakFreezeBanner(
+    BuildContext context,
+    GamificationProvider gamification,
+    bool isDark,
+  ) {
+    final freezes = gamification.streakFreezes;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -578,21 +608,56 @@ class _StreakPageState extends State<StreakPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr(context, 'Streak Freeze', '連続記録フリーズ', 'ဆက်တိုက်မှတ်တမ်း ကာကွယ်မှု'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      tr(
+                        context,
+                        'Streak Freeze',
+                        '連続記録フリーズ',
+                        'ဆက်တိုက်မှတ်တမ်း ကာကွယ်မှု',
+                      ),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF3B82F6).withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        tr(
+                          context,
+                          '${freezes}x Ready',
+                          '$freezes個所持',
+                          '$freezes ခု ရှိသည်',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF3B82F6),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(
                   tr(
                     context,
-                    'Protect your streak if you miss a day. Earned via streak goal rewards (coming soon).',
-                    '1日記録を忘れても連続記録を保護します。目標達成報酬で獲得できます（近日公開）。',
-                    '၁ ရက် ပျက်ကွက်ခဲ့လျှင် သင်၏ ဆက်တိုက်မှတ်တမ်းကို ကာကွယ်ပေးပါသည်။ ရည်မှန်းချက်ပြည့်မီသည့် ဆုလာဘ်မှ ရရှိနိုင်သည် (မကြာမီလာမည်)။',
+                    'Automatically protects your streak if you miss 1 day. Earned by claiming streak goal rewards.',
+                    '1日記録を忘れても自動的に連続記録を保護します。目標報酬を受け取ると獲得できます。',
+                    '၁ ရက် ပျက်ကွက်ခဲ့လျှင် သင်၏ ဆက်တိုက်မှတ်တမ်းကို အလိုအလျောက် ကာကွယ်ပေးပါသည်။ ဆုလာဘ်များ ရယူခြင်းဖြင့် ရရှိနိုင်ပါသည်။',
                   ),
                   style: TextStyle(
                     fontSize: 12,
@@ -742,10 +807,7 @@ class _StreakPageState extends State<StreakPage>
             ),
           ),
           const SizedBox(height: 12),
-          // Reward row (future implementation placeholder)
-          // TODO(reward-system): Replace this preview bar with an interactive "Claim Reward"
-          // button that calls `gamification.claimMilestoneReward(milestone.id)` and grants
-          // the user their reward (e.g., profile frame, app theme, or Streak Freeze).
+          // Reward row with interactive Claim Reward -> Profile inventory flow
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -773,47 +835,115 @@ class _StreakPageState extends State<StreakPage>
                   ],
                 ),
               ),
-              if (isReached)
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: () {
-                    // TODO(reward-system): Trigger reward unlock modal / animation and
-                    // call `gamification.claimMilestoneReward(milestone.id)` once the
-                    // reward inventory system is implemented.
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          tr(
-                            context,
-                            'Reward system coming soon! Your streak goal progress is saved.',
-                            '報酬システムは近日公開予定です！連続記録の進行状況は保存されています。',
-                            'ဆုလာဘ်စနစ် မကြာမီလာပါမည်! သင်၏ ရည်မှန်းချက် တိုးတက်မှုကို သိမ်းဆည်းထားပါသည်။',
+              if (isReached) ...[
+                const SizedBox(width: 8),
+                Consumer<SettingsProvider>(
+                  builder: (context, settings, _) {
+                    if (!milestone.isRewardClaimed) {
+                      return ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
+                        onPressed: () async {
+                          if (settings.isGuestUser) {
+                            showGuestRegistrationDialog(
+                              context,
+                              featureName: 'streak rewards',
+                            );
+                            return;
+                          }
+                          // Capture navigator, messenger, and localized strings before
+                          // claiming so the SnackBarAction never uses a deactivated context
+                          // after the Claim button rebuilds into the Claimed state.
+                          final navigator = Navigator.of(context);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final claimedMsg = tr(
+                            context,
+                            'Reward claimed! ${milestone.rewardLabel} added to your Profile.',
+                            '報酬を受け取りました！${milestone.rewardLabel} がプロフィールに追加されました。',
+                            'ဆုလာဘ် ရယူပြီးပါပြီ! ${milestone.rewardLabel} ကို သင်၏ ပရိုဖိုင်သို့ ထည့်သွင်းပြီးပါပြီ။',
+                          );
+                          final profileLabel = tr(
+                            context,
+                            'Profile',
+                            'プロフィール',
+                            'ပရိုဖိုင်',
+                          );
+
+                          final claimed = await gamification
+                              .claimMilestoneReward(milestone.id);
+                          if (!claimed) return;
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(claimedMsg),
+                              action: SnackBarAction(
+                                label: profileLabel,
+                                onPressed: () {
+                                  if (!navigator.mounted) return;
+                                  navigator.push(
+                                    MaterialPageRoute(
+                                      builder: (_) => const ProfilePage(),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.card_giftcard_rounded, size: 14),
+                        label: Text(
+                          tr(context, 'Claim', '受け取る', 'ရယူမည်'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      );
+                    }
+
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 13,
+                            color: Color(0xFF10B981),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            tr(context, 'Claimed', '受取済み', 'ရယူပြီး'),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF10B981),
+                            ),
+                          ),
+                        ],
                       ),
                     );
                   },
-                  icon: Icon(
-                    Icons.lock_clock_outlined,
-                    size: 14,
-                    color: milestone.accentColor,
-                  ),
-                  label: Text(
-                    tr(context, 'Claim Soon', '近日公開', 'မကြာမီ ရယူနိုင်မည်'),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: milestone.accentColor,
-                    ),
-                  ),
                 ),
+              ],
             ],
           ),
         ],
